@@ -12,16 +12,25 @@ For each release we list user-facing changes grouped as **Added**, **Changed**, 
 
 ### Added
 
+- **Discuss and Code replace Ask and Agent in the chat dropdown.** Discuss is a conversation that reads the open notebook, streams its replies, and cannot change anything. Switching modes keeps the conversation. The stored values stay `ask` and `agent`, so existing settings keep working.
 - **Local voice in the chat footer.** Dictate into the prompt, have replies read aloud, or hold a hands-free conversation, on a local whisper.cpp server and Kokoro TTS. The push-to-talk key of `dictate.py` interrupts speech. See [Local voice](docs/voice.md).
 - **The agent knows the open notebook and can work on it from the first message.** In Agent mode, Notebook edit and Notebook execute are on by default, every turn starts with an outline of the notebook's cells, types, sources and outputs, and a `get_notebook_outline` tool re-reads it. Raw cells are supported through `add_raw_cell`, `insert_cell` and `set_cell_type_and_source`. Both toolsets run without an approval step, so a model can now run the code it writes unless you untick Notebook execute.
 - **The notebook follows the agent.** Adding, editing or running a cell scrolls it into view, without changing tabs, and the agent says what it is about to run. With read aloud on, its narration is spoken as it works; tool calls stay silent.
+- **Walkthroughs.** A problem that takes several steps is worked one turn at a time from a Plan cell, explained, written and run in order, so you can ask questions between steps. In Talk mode it moves on by itself after three seconds unless you speak, and a cell waits for its explanation to finish playing before it runs. See [Local voice](docs/voice.md#walkthroughs).
+- **Tool calls no longer pile up in the chat.** A "Calling tool" line and its parameters show only while that call is the latest thing happening, then disappear. Approval prompts and replies are unaffected.
+- **Silence no longer turns into a message.** Whisper quotes its vocabulary prompt back when given only noise, which hands-free sent as if you had said it. Each recording now goes through Whisper with and without the prompt, and counts only if both heard much the same; speech also has to stand out from the room's background level.
+- **Save the conversation into the notebook.** A button in the chat, or asking the agent, adds a transcript as a markdown cell at the end.
+- **Auto-advance can be turned off.** A button in Talk mode makes a walkthrough wait for you after every step.
 
 ### Changed
 
+- **The assistant remembers more.** Chat history keeps 100 messages rather than 10, still trimmed to the model's context window, and the notebook outline shows up to 8,000 characters of each cell's source and 2,000 of its output.
 - **Dependency floors raised past newly published advisories** (#518). The Python floors move to `litellm>=1.96.2`, `mcp>=1.30.0`, `urllib3>=2.8.0`, and `aiohttp>=3.14.4`, and the build requires `jupyterlab>=4.6.4`. litellm backported its fix to each minor line from 1.88 to 1.96, so 1.96.2 is the lowest floor that excludes every unpatched release. The `mcp` advisory affects only the StreamableHTTP server, which NBI does not use. npm resolutions were raised or added for `brace-expansion`, `sanitize-html`, `serialize-javascript`, `undici`, `handlebars`, `shell-quote`, and `source-map-js`; of those, only `sanitize-html` reaches the shipped bundle.
 
 ### Fixed
 
+- **Tool calls stay out of the chat history.** Their notices counted against the history limit, and the model began writing similar lines into its replies.
+- **The agent no longer quotes internal cell numbers at you.** It refers to a cell by what it does or by the In [n] number you can see.
 - **Adding a cell to a notebook puts it at the end.** `add_code_cell` and `add_markdown_cell` inserted one position before the last cell, so later indexes pointed at the wrong cell. A trailing blank cell still stays last.
 - **`run_cell` returns the cell's output.** It only reported that the cell ran, which left the model to guess the result.
 - **Terminal drops reject filenames with control or misleading formatting characters.** File-browser drops and uploaded paths containing line breaks, terminal control characters, Unicode line/paragraph separators, or bidirectional formatting controls are skipped with a warning in both @-mention and raw modes. Other paths in the same drop still paste normally.

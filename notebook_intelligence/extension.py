@@ -2696,9 +2696,10 @@ class AcpSessionsResumeHandler(APIHandler):
 class ChatHistory:
     """
     History of chat messages, key is chat id, value is list of messages
-    keep the last 10 messages in the same chat participant
+    keep the last 100 messages in the same chat participant. Each piece of narration
+    in a turn is its own message, and budget_chat_messages trims to the model's window.
     """
-    MAX_MESSAGES = 10
+    MAX_MESSAGES = 100
 
     def __init__(self):
         self.messages = {}
@@ -2883,7 +2884,10 @@ class WebsocketCopilotResponseEmitter(ChatResponse):
         data_type = ResponseStreamDataType.LLMRaw if type(data) is dict else data.data_type
 
         if data_type == ResponseStreamDataType.Markdown:
-            self.chat_history.add_message(self.chatId, {"role": "assistant", "content": data.content, "reasoning_content": data.reasoning_content})
+            # A tool call's notice carries detail and is for the panel. In history it
+            # uses up the message limit and the model starts writing such lines itself.
+            if data.detail is None:
+                self.chat_history.add_message(self.chatId, {"role": "assistant", "content": data.content, "reasoning_content": data.reasoning_content})
             data = {
                 "choices": [
                     {

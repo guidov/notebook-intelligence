@@ -189,3 +189,74 @@ describe('upsertMessageById ordering', () => {
     expect(messages[0].contents).toEqual(['partial, extended']);
   });
 });
+// Copyright (c) Mehmet Bektas <mbektasgh@outlook.com>
+
+import { transcriptAsMarkdown } from '../../src/chat-transcript';
+import { ResponseStreamDataType } from '../../src/tokens';
+import { CONTINUE_PROMPT } from '../../src/voice';
+
+const date = new Date(2026, 9, 31, 10, 4, 48);
+const text = (content: string) => ({
+  type: ResponseStreamDataType.Markdown,
+  content
+});
+const message = (from: string, ...contents: ReturnType<typeof text>[]) => ({
+  from,
+  date,
+  contents
+});
+
+describe('transcriptAsMarkdown', () => {
+  it('keeps who said what, in order', () => {
+    const markdown = transcriptAsMarkdown([
+      message('user', text('Hello?')),
+      message('copilot', text('Yes, '), text('I am here.'))
+    ]);
+    expect(markdown.startsWith('## Conversation transcript')).toBe(true);
+    expect(markdown.indexOf('**User**')).toBeLessThan(
+      markdown.indexOf('**AI Assistant**')
+    );
+    expect(markdown).toContain('Hello?');
+    expect(markdown).toContain('Yes, I am here.');
+  });
+
+  it('leaves out tool calls and their parameters', () => {
+    const markdown = transcriptAsMarkdown([
+      message('copilot', text('Running it.'), {
+        ...text("&#x2713; Calling tool 'run_cell'..."),
+        contentDetail: { title: 'Parameters', content: '{"cell_index": 3}' }
+      } as ReturnType<typeof text>)
+    ]);
+    expect(markdown).toContain('Running it.');
+    expect(markdown).not.toContain('Calling tool');
+    expect(markdown).not.toContain('cell_index');
+  });
+
+  it('keeps sentences apart where a tool call was removed', () => {
+    const notice = {
+      ...text('notice'),
+      contentDetail: { title: 'Parameters', content: '{}' }
+    } as ReturnType<typeof text>;
+    const markdown = transcriptAsMarkdown([
+      message('copilot', text('Running it.'), notice, text('It worked.'))
+    ]);
+    expect(markdown).toContain('Running it.\n\nIt worked.');
+  });
+
+  it('leaves out the prompts auto-advance sends', () => {
+    const markdown = transcriptAsMarkdown([
+      message('user', text(CONTINUE_PROMPT))
+    ]);
+    expect(markdown).not.toContain(CONTINUE_PROMPT);
+  });
+
+  it('skips a turn that only used tools', () => {
+    const markdown = transcriptAsMarkdown([
+      message('copilot', {
+        ...text('notice'),
+        contentDetail: { title: 'Parameters', content: '{}' }
+      } as ReturnType<typeof text>)
+    ]);
+    expect(markdown).not.toContain('AI Assistant');
+  });
+});

@@ -18,6 +18,7 @@ import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js';
 import { NBIAPI, GitHubCopilotLoginStatus } from './api';
 import { injectTaskTargetNotebook } from './task-target-notebook';
 import {
+  CommandIDs,
   executeResponseStreamCommand,
   RESPONSE_BUTTON_COMMAND_ALLOWLIST,
   RUN_UI_COMMAND_ALLOWLIST
@@ -46,6 +47,7 @@ import {
 import { JupyterFrontEnd } from '@jupyterlab/application';
 import { MarkdownRenderer as OriginalMarkdownRenderer } from './markdown-renderer';
 import { VoiceControls } from './components/voice-controls';
+import { withoutFinishedToolNotices } from './chat-tool-notices';
 import { insertDictation } from './voice';
 const MarkdownRenderer = memo(OriginalMarkdownRenderer);
 
@@ -53,6 +55,7 @@ import copySvgstr from '../style/icons/copy.svg';
 import copilotSvgstr from '../style/icons/copilot.svg';
 import copilotWarningSvgstr from '../style/icons/copilot-warning.svg';
 import {
+  VscNotebook,
   VscSend,
   VscStopCircle,
   VscEye,
@@ -102,7 +105,11 @@ import { TOUR_START_EVENT, TOUR_STOP_EVENT } from './tour/tour-events';
 import { hasCompletedTour, shouldAutoShowTour } from './tour/tour-state';
 import { cancelInFlightTurns, registerInFlightTurn } from './chat-cancel';
 import { recordStoppedTurn } from './chat-stopped-turn';
-import { upsertMessageById } from './chat-transcript';
+import {
+  setChatTranscriptSource,
+  transcriptAsMarkdown,
+  upsertMessageById
+} from './chat-transcript';
 import {
   getLanguageCode,
   getTextDirection,
@@ -766,8 +773,12 @@ function ChatResponse(props: any) {
     return hasStart && !hasEnd; // is thinking extracted now
   };
 
-  for (let i = 0; i < msg.contents.length; i++) {
-    const item = msg.contents[i];
+  const visibleContents = withoutFinishedToolNotices(
+    msg.contents,
+    props.showGenerating
+  );
+  for (let i = 0; i < visibleContents.length; i++) {
+    const item = visibleContents[i];
     if (
       item.type === lastItemType &&
       lastItemType === ResponseStreamDataType.MarkdownPart
@@ -1321,6 +1332,8 @@ function getActiveChatModel(): { provider: string; model: string } {
 function SidebarComponent(props: any) {
   const trans = useTrans();
   const [chatMessages, setChatMessages] = useState<IChatMessage[]>([]);
+  const chatMessagesRef = useRef(chatMessages);
+  chatMessagesRef.current = chatMessages;
   const [prompt, setPrompt] = useState<string>('');
   const [draftPrompt, setDraftPrompt] = useState<string>('');
   // The first-run tour is rendered inside the sidebar so it can anchor
@@ -3456,6 +3469,12 @@ function SidebarComponent(props: any) {
   // Refresh the ref so listeners registered with stable identity (e.g.
   // addOutputContextHandler) always invoke the latest closure of submit
   // and see current chat state.
+  useEffect(() => {
+    setChatTranscriptSource(() =>
+      transcriptAsMarkdown(chatMessagesRef.current)
+    );
+  }, []);
+
   const handleUserInputSubmitRef = useRef(handleUserInputSubmit);
   handleUserInputSubmitRef.current = handleUserInputSubmit;
 
@@ -4340,6 +4359,20 @@ function SidebarComponent(props: any) {
         <button
           type="button"
           className="user-input-footer-button"
+          disabled={chatMessages.length === 0}
+          onClick={() =>
+            props
+              .getApp()
+              .commands.execute(CommandIDs.addChatTranscriptToNotebook)
+          }
+          aria-label={trans.__('Add this conversation to the notebook')}
+          title={trans.__('Add this conversation to the notebook')}
+        >
+          <VscNotebook aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="user-input-footer-button"
           data-tour-id={TOUR_ANCHOR.settingsGear}
           onClick={() => handleSettingsButtonClick()}
           aria-label={trans.__('Open Notebook Intelligence settings')}
@@ -4692,18 +4725,17 @@ function SidebarComponent(props: any) {
                       title={trans.__('Chat mode')}
                       value={chatMode}
                       onChange={event => {
-                        if (event.target.value === 'ask') {
-                          setToolSelections(toolSelectionsEmpty);
-                        }
+                        // Tools stay selected: Discuss ignores them, and going
+                        // back to Code has to pick up where the talk left off.
                         setShowModeTools(false);
                         setChatMode(event.target.value);
                       }}
                     >
                       <option value="ask">
-                        {trans._p('chat mode', 'Ask')}
+                        {trans._p('chat mode', 'Discuss')}
                       </option>
                       <option value="agent">
-                        {trans._p('chat mode', 'Agent')}
+                        {trans._p('chat mode', 'Code')}
                       </option>
                     </select>
                   </div>
@@ -4759,6 +4791,7 @@ function SidebarComponent(props: any) {
             </div>
             <div className="user-input-footer-actions">
               <VoiceControls
+                walkthroughsApply={chatMode !== 'ask'}
                 requestInProgress={copilotRequestInProgress}
                 lastReply={
                   chatMessages[chatMessages.length - 1]?.from === 'copilot'

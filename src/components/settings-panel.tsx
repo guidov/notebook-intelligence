@@ -729,10 +729,10 @@ function SettingsPanelComponentGeneral(props: any) {
                       onChange={event => setDefaultChatMode(event.target.value)}
                     >
                       <option value="ask">
-                        {trans._p('chat mode', 'Ask')}
+                        {trans._p('chat mode', 'Discuss')}
                       </option>
                       <option value="agent">
-                        {trans._p('chat mode', 'Agent')}
+                        {trans._p('chat mode', 'Code')}
                       </option>
                     </select>
                   </div>

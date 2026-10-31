@@ -18,6 +18,7 @@ import pytest
 from notebook_intelligence import extension
 from notebook_intelligence.api import (
     BackendMessageType,
+    MarkdownData,
     UICommandCancelledError,
     UserInputCancelledError,
 )
@@ -543,3 +544,17 @@ def test_confirmation_details_reach_the_websocket_message():
     _, message = io_loop.asyncio_loop.call_soon_threadsafe.call_args.args
     content = message["data"]["choices"][0]["delta"]["nbiContent"]["content"]
     assert content["details"] == details
+
+
+def test_tool_call_notice_stays_out_of_chat_history():
+    emitter, _, _ = _make_emitter()
+    emitter.chat_history = MagicMock()
+    emitter.stream(MarkdownData("Calling tool 'run_cell'...", detail={"title": "Parameters", "content": "{}"}))
+    emitter.chat_history.add_message.assert_not_called()
+
+
+def test_reply_text_goes_into_chat_history():
+    emitter, _, _ = _make_emitter()
+    emitter.chat_history = MagicMock()
+    emitter.stream(MarkdownData("All done."))
+    emitter.chat_history.add_message.assert_called_once()

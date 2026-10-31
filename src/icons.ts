@@ -71,6 +71,7 @@ export const VscTriangleRight = asIcon(Vsc.VscTriangleRight);
 export const VscWarning = asIcon(Vsc.VscWarning);
 
 export const MdCheckBox = asIcon(Md.MdCheckBox);
+export const MdFastForward = asIcon(Md.MdFastForward);
 export const MdMic = asIcon(Md.MdMic);
 export const MdOutlineCheckBoxOutlineBlank = asIcon(
   Md.MdOutlineCheckBoxOutlineBlank

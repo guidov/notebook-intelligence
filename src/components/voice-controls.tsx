@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useTrans } from '../i18n';
 import {
+  MdFastForward,
   MdMic,
   MdRecordVoiceOver,
   MdStop,
@@ -13,6 +14,7 @@ import {
   MdVolumeUp
 } from '../icons';
 import {
+  CONTINUE_PROMPT,
   EndOfSpeechDetector,
   fetchVoiceStatus,
   ISpeakableContent,
@@ -21,31 +23,46 @@ import {
   speakableSegments,
   speakText,
   SpeechQueue,
+  setSpeechGate,
   stopSpeaking,
+  takeWalkthroughStep,
   transcribeRecording
 } from '../voice';
 
 const READ_ALOUD_KEY = 'notebook-intelligence:voice-read-aloud';
+const AUTO_ADVANCE_KEY = 'notebook-intelligence:voice-auto-advance';
 
-type Phase = 'idle' | 'dictating' | 'listening' | 'transcribing' | 'speaking';
+type Phase =
+  | 'idle'
+  | 'dictating'
+  | 'listening'
+  | 'pausing'
+  | 'transcribing'
+  | 'speaking';
 
-function loadReadAloud(): boolean {
+// How long a hands-free walkthrough waits for the user between steps.
+const AUTO_CONTINUE_MS = 3000;
+
+function loadToggle(key: string, fallback: boolean): boolean {
   try {
-    return localStorage.getItem(READ_ALOUD_KEY) === 'true';
+    const stored = localStorage.getItem(key);
+    return stored === null ? fallback : stored === 'true';
   } catch {
-    return false;
+    return fallback;
   }
 }
 
-function saveReadAloud(value: boolean): void {
+function saveToggle(key: string, value: boolean): void {
   try {
-    localStorage.setItem(READ_ALOUD_KEY, String(value));
+    localStorage.setItem(key, String(value));
   } catch {
     // Blocked site data only costs remembering the toggle across reloads.
   }
 }
 
 export interface IVoiceControlsProps {
+  /** False in Discuss, which takes no steps for auto-advance to move through. */
+  walkthroughsApply: boolean;
   /** True while a chat turn is streaming. */
   requestInProgress: boolean;
   /** The turn's reply as it streams; null until the agent has started one. */
@@ -63,17 +80,24 @@ export interface IVoiceControlsProps {
 /**
  * Microphone, read-aloud and hands-free talk controls for the chat footer.
  * The agent's narration is spoken as it works and tool calls stay silent.
- * Hands-free runs listen, send, speak the reply, listen again.
+ * Hands-free runs listen, send, speak the reply, listen again. Between the steps
+ * of a walkthrough it moves on by itself unless the user starts talking.
  */
 export function VoiceControls(props: IVoiceControlsProps) {
   const trans = useTrans();
   const [status, setStatus] = useState<IVoiceStatus | null>(null);
   const [phase, setPhaseState] = useState<Phase>('idle');
-  const [readAloud, setReadAloud] = useState(loadReadAloud);
+  const [readAloud, setReadAloud] = useState(() =>
+    loadToggle(READ_ALOUD_KEY, false)
+  );
+  const [autoAdvance, setAutoAdvance] = useState(() =>
+    loadToggle(AUTO_ADVANCE_KEY, true)
+  );
   const [talking, setTalking] = useState(false);
 
   const phaseRef = useRef<Phase>('idle');
   const talkingRef = useRef(false);
+  const autoAdvanceRef = useRef(autoAdvance);
   const recorderRef = useRef<MicRecorder | null>(null);
   const wasInProgressRef = useRef(props.requestInProgress);
   const spokenReplyRef = useRef({ id: '', count: 0 });
@@ -125,6 +149,7 @@ export function VoiceControls(props: IVoiceControlsProps) {
     }
     recorderRef.current = null;
     const wasDictating = phaseRef.current === 'dictating';
+    const wasPausing = phaseRef.current === 'pausing';
     setPhase('transcribing');
     try {
       const text = await transcribeRecording(await recorder.stop());
@@ -138,6 +163,10 @@ export function VoiceControls(props: IVoiceControlsProps) {
       } else if (text) {
         setPhase('idle');
         propsRef.current.onUtterance(text);
+      } else if (wasPausing) {
+        // Only noise, which is not a reason to hold up the walkthrough.
+        setPhase('idle');
+        propsRef.current.onUtterance(CONTINUE_PROMPT);
       } else {
         await startListening();
       }
@@ -147,23 +176,34 @@ export function VoiceControls(props: IVoiceControlsProps) {
   }, [fail, setPhase]);
 
   const startRecording = useCallback(
-    async (nextPhase: 'dictating' | 'listening') => {
+    async (nextPhase: 'dictating' | 'listening' | 'pausing') => {
       const recorder = new MicRecorder();
       recorderRef.current = recorder;
       setPhase(nextPhase);
       const detector = new EndOfSpeechDetector();
+      let elapsedMs = 0;
       await recorder.start(
         () => void finishRecording(),
-        nextPhase === 'listening'
-          ? (samples, sampleRate) => {
-              if (
-                recorderRef.current === recorder &&
-                detector.push(samples, sampleRate)
-              ) {
+        nextPhase === 'dictating'
+          ? undefined
+          : (samples, sampleRate) => {
+              if (recorderRef.current !== recorder) {
+                return;
+              }
+              elapsedMs += (samples.length / sampleRate) * 1000;
+              if (detector.push(samples, sampleRate)) {
                 void finishRecording();
+              } else if (
+                phaseRef.current === 'pausing' &&
+                elapsedMs >= AUTO_CONTINUE_MS &&
+                !detector.heardSpeech
+              ) {
+                recorderRef.current = null;
+                void recorder.stop();
+                setPhase('idle');
+                propsRef.current.onUtterance(CONTINUE_PROMPT);
               }
             }
-          : undefined
       );
     },
     [finishRecording, setPhase]
@@ -192,6 +232,11 @@ export function VoiceControls(props: IVoiceControlsProps) {
   const queue = queueRef.current;
 
   useEffect(() => {
+    setSpeechGate(() => queue.drained());
+    return () => setSpeechGate(null);
+  }, [queue]);
+
+  useEffect(() => {
     const reply = props.lastReply;
     const turnEnded = wasInProgressRef.current && !props.requestInProgress;
     wasInProgressRef.current = props.requestInProgress;
@@ -208,7 +253,9 @@ export function VoiceControls(props: IVoiceControlsProps) {
     }
     // Never talk over a recording the user started while the reply streamed.
     const recording =
-      phaseRef.current === 'dictating' || phaseRef.current === 'listening';
+      phaseRef.current === 'dictating' ||
+      phaseRef.current === 'listening' ||
+      phaseRef.current === 'pausing';
     if (reply && !recording && (talkingRef.current || readAloud)) {
       const { finished, current } = speakableSegments(reply.contents);
       const said = turnEnded ? [...finished, current] : finished;
@@ -222,10 +269,17 @@ export function VoiceControls(props: IVoiceControlsProps) {
         said.length
       );
     }
+    const stepsRemaining = turnEnded ? takeWalkthroughStep() : null;
     if (turnEnded && talkingRef.current) {
       void queue.drained().then(async () => {
         if (talkingRef.current && phaseRef.current === 'idle') {
-          await startListening().catch(fail);
+          // Interrupting means the user has something to say, so wait for it.
+          const moveOn =
+            autoAdvanceRef.current &&
+            stepsRemaining !== null &&
+            stepsRemaining > 0 &&
+            !queue.muted;
+          await startRecording(moveOn ? 'pausing' : 'listening').catch(fail);
         }
       });
     }
@@ -269,11 +323,22 @@ export function VoiceControls(props: IVoiceControlsProps) {
   const handleReadAloudClick = () => {
     const next = !readAloud;
     setReadAloud(next);
-    saveReadAloud(next);
+    saveToggle(READ_ALOUD_KEY, next);
     if (next) {
       queue.reset();
     } else {
       void silence();
+    }
+  };
+
+  const handleAutoAdvanceClick = () => {
+    const next = !autoAdvance;
+    autoAdvanceRef.current = next;
+    setAutoAdvance(next);
+    saveToggle(AUTO_ADVANCE_KEY, next);
+    // Turning it off mid-pause means wait for me, starting with this pause.
+    if (!next && phaseRef.current === 'pausing') {
+      setPhase('listening');
     }
   };
 
@@ -332,6 +397,9 @@ export function VoiceControls(props: IVoiceControlsProps) {
   const readAloudLabel = readAloud
     ? trans.__('Stop reading replies aloud')
     : trans.__('Read replies aloud');
+  const autoAdvanceLabel = autoAdvance
+    ? trans.__('Auto-advance is on: the next step starts after 3 quiet seconds')
+    : trans.__('Auto-advance is off: waiting for you after each step');
   const talkLabel = talking
     ? trans.__('End hands-free conversation')
     : trans.__('Start hands-free conversation');
@@ -339,6 +407,7 @@ export function VoiceControls(props: IVoiceControlsProps) {
     idle: '',
     dictating: trans.__('Listening…'),
     listening: trans.__('Listening…'),
+    pausing: trans.__('Continuing unless you speak…'),
     transcribing: trans.__('Transcribing…'),
     speaking: trans.__('Speaking…')
   };
@@ -386,6 +455,18 @@ export function VoiceControls(props: IVoiceControlsProps) {
           ) : (
             <MdVolumeOff aria-hidden="true" />
           )}
+        </button>
+      )}
+      {talking && props.walkthroughsApply && (
+        <button
+          type="button"
+          className={`user-input-footer-button${autoAdvance ? ' nbi-voice-active' : ''}`}
+          aria-label={autoAdvanceLabel}
+          aria-pressed={autoAdvance}
+          title={autoAdvanceLabel}
+          onClick={handleAutoAdvanceClick}
+        >
+          <MdFastForward aria-hidden="true" />
         </button>
       )}
       {status.stt && status.tts && (

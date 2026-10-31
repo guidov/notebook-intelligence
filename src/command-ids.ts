@@ -47,6 +47,10 @@ export namespace CommandIDs {
   export const getNotebookOutline =
     'notebook-intelligence:get-notebook-outline';
   export const runCellAtIndex = 'notebook-intelligence:run-cell-at-index';
+  export const addChatTranscriptToNotebook =
+    'notebook-intelligence:add-chat-transcript-to-notebook';
+  export const walkthroughStepFinished =
+    'notebook-intelligence:walkthrough-step-finished';
   export const getCurrentFileContent =
     'notebook-intelligence:get-current-file-content';
   export const setCurrentFileContent =
@@ -125,6 +129,8 @@ export const RUN_UI_COMMAND_ALLOWLIST: ReadonlySet<string> = new Set([
   CommandIDs.getNotebookOutline,
   CommandIDs.getCellOutput,
   CommandIDs.runCellAtIndex,
+  CommandIDs.walkthroughStepFinished,
+  CommandIDs.addChatTranscriptToNotebook,
   CommandIDs.getCurrentFileContent,
   CommandIDs.setCurrentFileContent,
   CommandIDs.openConfigurationDialog,

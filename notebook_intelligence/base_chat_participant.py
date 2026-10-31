@@ -519,9 +519,7 @@ class BaseChatParticipant(ChatParticipant):
                     system_prompt += built_in_toolset.instructions + "\n"
 
             if BuiltinToolset.NotebookEdit in request.tool_selection.built_in_toolsets:
-                outline = await response.run_ui_command('notebook-intelligence:get-notebook-outline', {})
-                if outline:
-                    system_prompt += format_notebook_outline(outline) + "\n"
+                system_prompt += await self._notebook_outline_prompt(response)
 
             for extension_id, toolsets in request.tool_selection.extension_tools.items():
                 for toolset_id in toolsets.keys():
@@ -548,6 +546,11 @@ class BaseChatParticipant(ChatParticipant):
                     mcp_servers_used.append(mcp_server)
 
             await self.handle_chat_request_with_tools(request, response, options)
+
+    @staticmethod
+    async def _notebook_outline_prompt(response: ChatResponse) -> str:
+        outline = await response.run_ui_command('notebook-intelligence:get-notebook-outline', {})
+        return format_notebook_outline(outline) + "\n" if outline else ""
 
     async def handle_ask_mode_chat_request(self, request: ChatRequest, response: ChatResponse, options: dict = {}) -> None:
         chat_model = request.host.chat_model
@@ -603,6 +606,7 @@ class BaseChatParticipant(ChatParticipant):
 
         # Inject rules into system prompt
         base_system_prompt = options.get("system_prompt", self.chat_prompt(chat_model.provider.name, chat_model.name))
+        base_system_prompt += await self._notebook_outline_prompt(response)
         enhanced_system_prompt = i18n.with_reply_language(
             self._inject_rules_into_system_prompt(base_system_prompt, request),
             request.reply_language,

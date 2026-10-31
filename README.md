@@ -11,7 +11,7 @@ NBI is free and open-source. Connect it to a free or paid LLM provider of your c
 - [Concepts](#concepts)
 - [Feature highlights](#feature-highlights)
   - [Claude mode](#claude-mode)
-  - [Agent mode](#agent-mode)
+  - [Discuss and Code modes](#discuss-and-code-modes)
   - [ACP agent mode](#acp-agent-mode)
   - [Chatbook](#chatbook)
   - [Code generation with inline chat](#code-generation-with-inline-chat)
@@ -147,11 +147,15 @@ When any of the following CLIs are on `PATH`, the launcher adds a tile for each.
 
 Tiles add and remove themselves as CLIs become available or unavailable; they do not require Claude mode. Clicking any tile (or **New Session** from the Claude resume dialog) prompts for a start directory, so the terminal opens where you want rather than always at the file-browser cwd.
 
-### Agent mode
+### Discuss and Code modes
 
-In Agent mode, the built-in AI agent creates, edits, and executes notebooks for you interactively. It can detect issues in cells and fix them.
+The dropdown under the chat box picks how the assistant works, and switching keeps the conversation. Settings and config files still call them `ask` and `agent`.
 
-![Agent mode](media/agent-mode.gif)
+**Discuss** is for talking things through. The assistant reads the open notebook but has no tools, so it cannot change or run anything. It answers in plain conversation and streams its replies. The notebook's cells go to your model provider with each message, as they do in Code.
+
+In **Code** mode, the built-in AI agent creates, edits, and executes notebooks for you interactively. It can detect issues in cells and fix them.
+
+![Code mode](media/agent-mode.gif)
 
 ### ACP agent mode
 
@@ -335,7 +339,7 @@ If the stored token fails to authenticate (expired, revoked, password mismatch),
 
 ## Built-in tools
 
-These tools are available in Agent mode and to MCP-enabled chats.
+These tools are available in Code mode and to MCP-enabled chats.
 
 | Tool                                          | What it does                                                                           |
 | --------------------------------------------- | -------------------------------------------------------------------------------------- |

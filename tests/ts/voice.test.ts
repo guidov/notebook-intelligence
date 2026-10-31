@@ -7,7 +7,9 @@ import {
   insertDictation,
   speakableSegments,
   SpeechOutcome,
-  SpeechQueue
+  SpeechQueue,
+  setSpeechGate,
+  waitForSpeech
 } from '../../src/voice';
 
 function readBlob(blob: Blob): Promise<ArrayBuffer> {
@@ -77,10 +79,53 @@ describe('EndOfSpeechDetector', () => {
     expect(detector.push(block(0, 1000), sampleRate)).toBe(false);
   });
 
+  it('stops counting a steady fan as talking', () => {
+    const detector = new EndOfSpeechDetector();
+    let ended = false;
+    for (let i = 0; i < 100 && !ended; i++) {
+      ended = detector.push(block(0.03, 100), sampleRate);
+    }
+    expect(ended).toBe(true);
+  });
+
+  it('still hears someone over a steady fan', () => {
+    const detector = new EndOfSpeechDetector();
+    for (let i = 0; i < 100; i++) {
+      detector.push(block(0.03, 100), sampleRate);
+    }
+    detector.push(block(0.2, 50), sampleRate);
+    expect(detector.heardSpeech).toBe(true);
+  });
+
   it('ignores a click too short to be speech', () => {
     const detector = new EndOfSpeechDetector();
     detector.push(block(0.1, 100), sampleRate);
     expect(detector.push(block(0, 2000), sampleRate)).toBe(false);
+  });
+});
+
+describe('EndOfSpeechDetector.heardSpeech', () => {
+  const sampleRate = 16000;
+  const block = (level: number, ms: number) =>
+    new Float32Array((sampleRate * ms) / 1000).fill(level);
+
+  it('is false in silence', () => {
+    const detector = new EndOfSpeechDetector();
+    detector.push(block(0, 500), sampleRate);
+    expect(detector.heardSpeech).toBe(false);
+  });
+
+  it('is true as soon as someone starts talking', () => {
+    const detector = new EndOfSpeechDetector();
+    detector.push(block(0.1, 50), sampleRate);
+    expect(detector.heardSpeech).toBe(true);
+  });
+
+  it('forgets a click once it is quiet again', () => {
+    const detector = new EndOfSpeechDetector();
+    detector.push(block(0.1, 50), sampleRate);
+    detector.push(block(0, 50), sampleRate);
+    expect(detector.heardSpeech).toBe(false);
   });
 });
 
@@ -172,15 +217,32 @@ describe('SpeechQueue', () => {
     expect(spoken).toEqual(['one']);
   });
 
-  it('skips narration the agent has already moved past', async () => {
+  it('speaks everything in order, however fast it arrives', async () => {
     const { queue, spoken, finishCurrent } = setup();
     queue.enqueue('one');
-    queue.enqueue('stale');
-    queue.enqueue('latest');
+    queue.enqueue('two');
+    queue.enqueue('three');
     await finishCurrent();
     await finishCurrent();
-    expect(spoken).toEqual(['one', 'latest']);
+    await finishCurrent();
+    expect(spoken).toEqual(['one', 'two', 'three']);
     await queue.drained();
+  });
+
+  it('holds the agent back until speech has finished', async () => {
+    const { queue, finishCurrent } = setup();
+    setSpeechGate(() => queue.drained());
+    queue.enqueue('explaining the cell');
+    let ran = false;
+    const run = waitForSpeech().then(() => {
+      ran = true;
+    });
+    await new Promise(resolve => setTimeout(resolve, 150));
+    expect(ran).toBe(false);
+    await finishCurrent();
+    await run;
+    expect(ran).toBe(true);
+    setSpeechGate(null);
   });
 
   it('stays quiet for the rest of the turn once interrupted', async () => {

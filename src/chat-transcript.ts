@@ -1,5 +1,8 @@
 // Copyright (c) Mehmet Bektas <mbektasgh@outlook.com>
 
+import { getTrans } from './i18n';
+import { CONTINUE_PROMPT, ISpeakableContent, speakableSegments } from './voice';
+
 /**
  * A turn streams by rewriting its response message on every delta. Doing that
  * by rebuilding the transcript from a snapshot taken when the turn started
@@ -37,4 +40,47 @@ export function upsertMessageById<T extends { id: string }>(
   const next = messages.slice();
   next.splice(anchor + 1, 0, message);
   return next;
+}
+
+export interface ITranscriptMessage {
+  from: string;
+  date: Date;
+  contents: ReadonlyArray<ISpeakableContent>;
+}
+
+/**
+ * The conversation as markdown: what was said, without tool calls, reasoning or
+ * the prompts a hands-free walkthrough sends for the user when it moves on.
+ */
+export function transcriptAsMarkdown(
+  messages: ReadonlyArray<ITranscriptMessage>
+): string {
+  const trans = getTrans();
+  const sections = [`## ${trans.__('Conversation transcript')}`];
+  for (const message of messages) {
+    const { finished, current } = speakableSegments(message.contents);
+    const text = [...finished, current]
+      .map(segment => segment.trim())
+      .filter(segment => segment)
+      .join('\n\n');
+    if (!text || text === CONTINUE_PROMPT) {
+      continue;
+    }
+    const speaker =
+      message.from === 'user' ? trans.__('User') : trans.__('AI Assistant');
+    const time = message.date.toLocaleTimeString();
+    sections.push(`**${speaker}** (${time})\n\n${text}`);
+  }
+  return sections.join('\n\n---\n\n');
+}
+
+let transcriptSource: () => string = () => '';
+
+/** The chat sidebar owns the messages; the notebook command reads them here. */
+export function setChatTranscriptSource(source: () => string): void {
+  transcriptSource = source;
+}
+
+export function currentChatTranscript(): string {
+  return transcriptSource();
 }

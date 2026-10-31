@@ -13,7 +13,16 @@ The chat footer can dictate into the prompt, read replies aloud, and hold a hand
 
 Only what the agent says to you is read, as it says it: each sentence of narration between tool calls, then its final reply. Tool calls, their parameters and reasoning stay silent. Code blocks, tables, images, links' URLs and display math are skipped, since they are on screen; inline math is read as "the expression".
 
-Speech never cuts itself off, but it does not fall behind either: if the agent moves on while narration is still waiting to be spoken, the waiting piece is dropped. Interrupting speech silences the rest of that turn.
+Speech never cuts itself off and never falls behind: a cell does not run until what the agent has said about it has finished playing. Interrupting speech silences the rest of that turn.
+
+## Walkthroughs
+
+Give the agent a problem that takes several steps and it works through them one turn at a time. It adds a Plan cell, then for each step explains it, adds a markdown cell and a code cell, runs the cell, and says what came of it.
+
+Between steps you can ask a question or ask for a change, and it stays on that step until it has dealt with it.
+
+- **In Talk mode it moves on by itself.** After each step it listens for three seconds. If you say nothing it continues, and if you speak it answers you. Interrupting its speech also waits for you rather than moving on. The fast-forward button that appears in Talk mode turns this off, so it waits for you after every step; the choice is remembered per browser.
+- **In typed chat it waits.** Ask it to continue when you are ready.
 
 ## What it uses
 
@@ -32,6 +41,18 @@ Speech plays on the machine running Jupyter, not the one running the browser. A 
 | `NBI_VOICE_VOICEMODE_ENV`  | `~/.voicemode/voicemode.env`          |
 
 A dimmed microphone means a service is unreachable. Its tooltip names which one, and clicking it checks again.
+
+Walkthroughs happen in Code mode. In Discuss, Talk is a spoken conversation that can see the notebook and cannot change it.
+
+## Keeping the conversation
+
+Ask the agent to add the conversation to the notebook, or use the notebook button at the top of the chat, and a markdown cell with the transcript goes at the end. It holds what you both said, without tool calls, reasoning or the prompts auto-advance sends. Each use adds a new cell, and it covers the chat as it stands in the panel, which a page reload or new chat clears.
+
+## Silence
+
+Whisper does not return nothing for silence. Given the vocabulary prompt it quotes the prompt back ("the CI test fails on the screen"), with `no_speech_prob` near zero. So each recording goes to Whisper twice, first without the prompt and then with it. The prompted text is used only if the first pass heard much the same; otherwise it counts as silence. The first pass also discards stock phrases Whisper produces for noise, so saying only "thank you" counts as silence too. This adds a second Whisper pass to everything you say.
+
+Speech also has to stand out from the room: the detector tracks the background level, so a steady fan does not count as talking.
 
 ## With `dictate.py`
 

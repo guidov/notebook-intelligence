@@ -336,7 +336,7 @@ msgstr ""
 msgid "ACP mode is not enabled"
 msgstr ""
 
-#: notebook_intelligence/extension.py src/chat-sidebar.tsx
+#: notebook_intelligence/extension.py src/chat-sidebar.tsx src/chat-transcript.ts
 msgid "AI Assistant"
 msgstr ""
 
@@ -406,6 +406,10 @@ msgstr ""
 
 #: src/components/claude-mcp-panel.tsx
 msgid "Add server"
+msgstr ""
+
+#: src/chat-sidebar.tsx
+msgid "Add this conversation to the notebook"
 msgstr ""
 
 #: src/chat-sidebar.tsx
@@ -506,6 +510,14 @@ msgstr ""
 
 #: src/components/perf-panel.tsx
 msgid "Attribute detail"
+msgstr ""
+
+#: src/components/voice-controls.tsx
+msgid "Auto-advance is off: waiting for you after each step"
+msgstr ""
+
+#: src/components/voice-controls.tsx
+msgid "Auto-advance is on: the next step starts after 3 quiet seconds"
 msgstr ""
 
 #: src/components/settings-panel.tsx
@@ -890,8 +902,16 @@ msgstr ""
 msgid "Context window length"
 msgstr ""
 
+#: src/components/voice-controls.tsx
+msgid "Continuing unless you speak…"
+msgstr ""
+
 #: src/components/settings-panel.tsx
 msgid "Conversation History"
+msgstr ""
+
+#: src/chat-transcript.ts
+msgid "Conversation transcript"
 msgstr ""
 
 #: src/chatbook-toolbar.ts
@@ -3066,7 +3086,7 @@ msgstr ""
 msgid "Use current file as context"
 msgstr ""
 
-#: src/chat-sidebar.tsx
+#: src/chat-sidebar.tsx src/chat-transcript.ts
 msgid "User"
 msgstr ""
 
@@ -3454,12 +3474,12 @@ msgstr ""
 
 #: src/chat-sidebar.tsx src/components/settings-panel.tsx
 msgctxt "chat mode"
-msgid "Agent"
+msgid "Code"
 msgstr ""
 
 #: src/chat-sidebar.tsx src/components/settings-panel.tsx
 msgctxt "chat mode"
-msgid "Ask"
+msgid "Discuss"
 msgstr ""
 
 #: src/chatbook.ts

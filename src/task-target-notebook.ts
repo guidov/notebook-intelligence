@@ -16,6 +16,7 @@ export const NOTEBOOK_TARGETED_COMMAND_IDS: ReadonlySet<string> = new Set([
   CommandIDs.setCellTypeAndSource,
   CommandIDs.getNumberOfCells,
   CommandIDs.getNotebookOutline,
+  CommandIDs.addChatTranscriptToNotebook,
   CommandIDs.getCellOutput,
   CommandIDs.insertCellAtIndex,
   CommandIDs.deleteCellAtIndex,

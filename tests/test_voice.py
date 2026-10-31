@@ -129,6 +129,13 @@ class TestCleanTranscript:
     def test_descriptions_of_audio_are_not_speech(self, described):
         assert voice.clean_transcript(described) == ""
 
+    @pytest.mark.parametrize("stock", ["you", "Thank you.", "Thanks for watching!", ".", " ... "])
+    def test_what_whisper_says_for_noise_is_not_speech(self, stock):
+        assert voice.clean_transcript(stock) == ""
+
+    def test_a_short_real_answer_is_kept(self):
+        assert voice.clean_transcript("Why?") == "Why?"
+
     def test_speech_is_kept(self):
         assert voice.clean_transcript(" Run the [first] test. ") == "Run the [first] test."
 
@@ -315,6 +322,40 @@ def test_transcribe_reads_whisper_json_and_drops_descriptions():
     client = type("C", (), {"fetch": AsyncMock(return_value=response)})
     with patch.object(voice, "AsyncHTTPClient", return_value=client):
         assert asyncio.run(voice.transcribe(_settings(), b"RIFF")) == ""
+
+
+def _whisper_replies(*texts):
+    replies = [type("R", (), {"code": 200, "body": json.dumps({"text": t})}) for t in texts]
+    fetch = AsyncMock(side_effect=replies)
+    return patch.object(voice, "AsyncHTTPClient", return_value=type("C", (), {"fetch": fetch})), fetch
+
+
+def _prompted_settings():
+    return voice.VoiceSettings(
+        whisper_url="http://w/inference",
+        whisper_fields={"language": "en", "prompt": "The CI test fails."},
+    )
+
+
+def test_noise_that_only_the_prompted_pass_would_fill_in_is_silence():
+    client, fetch = _whisper_replies(".")
+    with client:
+        assert asyncio.run(voice.transcribe(_prompted_settings(), b"RIFF")) == ""
+    assert fetch.await_count == 1
+    assert b"The CI test" not in fetch.await_args.args[0].body
+
+
+def test_a_phantom_that_quotes_the_prompt_is_silence():
+    client, _ = _whisper_replies("Oh, oh, oh.", "The CI test fails on the screen.")
+    with client:
+        assert asyncio.run(voice.transcribe(_prompted_settings(), b"RIFF")) == ""
+
+
+def test_real_speech_gets_the_accurate_prompted_text():
+    client, fetch = _whisper_replies("the C I test", "the CI test")
+    with client:
+        assert asyncio.run(voice.transcribe(_prompted_settings(), b"RIFF")) == "the CI test"
+    assert b"The CI test fails." in fetch.await_args_list[1].args[0].body
 
 
 def test_whisper_failure_names_the_service():

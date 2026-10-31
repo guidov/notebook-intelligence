@@ -24,6 +24,7 @@ import sys
 import tempfile
 import uuid
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -50,6 +51,12 @@ MAX_SPEECH_CHARS = 40_000
 SPEECH_CHUNK_CHARS = 300
 PROBE_TIMEOUT_SECONDS = 2.0
 SYNTHESIS_TIMEOUT_SECONDS = 60.0
+
+# What whisper says for noise when no prompt is steering it, lowercased without
+# punctuation. Saying exactly one of these in a hands-free turn is taken as silence.
+NO_SPEECH_PHRASES = {"you", "thank you", "thanks", "thank you very much", "thanks for watching", "thank you for watching", "bye"}
+
+MIN_PASS_AGREEMENT = 0.6
 
 OUTCOME_FINISHED = "finished"
 OUTCOME_INTERRUPTED = "interrupted"
@@ -189,9 +196,13 @@ def split_speech_chunks(text: str, max_chars: int = SPEECH_CHUNK_CHARS) -> list:
 
 
 def clean_transcript(text: str) -> str:
-    """Empty when whisper only described the audio, as in [BLANK_AUDIO] or (wind blowing)."""
+    """Empty when whisper heard no speech: it describes the audio, as in [BLANK_AUDIO]
+    or (wind blowing), or falls back on stock phrases and bare punctuation."""
     text = text.strip()
-    return "" if re.fullmatch(r"(?:\[[^\]]*\]|\([^)]*\)|\s)*", text) else text
+    if re.fullmatch(r"(?:\[[^\]]*\]|\([^)]*\)|\s)*", text):
+        return ""
+    words = re.sub(r"[^a-z ]", "", text.lower()).strip()
+    return "" if not words or words in NO_SPEECH_PHRASES else text
 
 
 def _multipart(fields: dict, audio: bytes) -> tuple:
@@ -209,7 +220,28 @@ def _multipart(fields: dict, audio: bytes) -> tuple:
 
 
 async def transcribe(settings: VoiceSettings, audio: bytes) -> str:
-    boundary, body = _multipart(settings.whisper_fields, audio)
+    """Whisper's vocabulary prompt makes it quote the prompt back when given only
+    noise, and no_speech_prob stays near zero when it does. So the prompted text,
+    the accurate one, counts only if a pass without the prompt heard much the same.
+    The prompt corrects spelling and terms; it does not change what was said."""
+    fields = settings.whisper_fields
+    unprompted = {k: v for k, v in fields.items() if k not in ("prompt", "carry_initial_prompt")}
+    heard = clean_transcript(await _whisper(settings, unprompted, audio))
+    if not heard:
+        return ""
+    if unprompted == fields:
+        return heard
+    text = clean_transcript(await _whisper(settings, fields, audio))
+    return text if _same_speech(heard, text) else ""
+
+
+def _same_speech(first: str, second: str) -> bool:
+    letters = lambda text: re.sub(r"[^a-z0-9]", "", text.lower())
+    return SequenceMatcher(None, letters(first), letters(second)).ratio() >= MIN_PASS_AGREEMENT
+
+
+async def _whisper(settings: VoiceSettings, fields: dict, audio: bytes) -> str:
+    boundary, body = _multipart(fields, audio)
     response = await AsyncHTTPClient().fetch(
         HTTPRequest(
             settings.whisper_url,
@@ -222,7 +254,7 @@ async def transcribe(settings: VoiceSettings, audio: bytes) -> str:
     )
     if response.code != 200:
         raise VoiceError(f"Whisper at {settings.whisper_url} answered {response.code}")
-    return clean_transcript(json.loads(response.body).get("text", ""))
+    return json.loads(response.body).get("text", "")
 
 
 async def synthesize(settings: VoiceSettings, text: str) -> bytes:

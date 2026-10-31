@@ -365,6 +365,19 @@ async def add_raw_cell(source: str, **args) -> str:
 
 @nbapi.auto_approve
 @nbapi.tool
+async def add_chat_transcript(**args) -> str:
+    """Adds this conversation so far to the end of the notebook as a markdown cell.
+    Use it when the user asks to save or copy the conversation into the notebook.
+    """
+    response = args["response"]
+    result = await response.run_ui_command('notebook-intelligence:add-chat-transcript-to-notebook', {})
+    cell_index = result.get("cellIndex") if isinstance(result, dict) else None
+    if not isinstance(cell_index, int):
+        return "Error: no notebook is open"
+    return f"Added the conversation transcript at index {cell_index}"
+
+@nbapi.auto_approve
+@nbapi.tool
 async def get_notebook_outline(**args) -> str:
     """Get every cell of the active notebook with its index, type, source and output.
     Long sources and outputs are shortened; get_cell_type_and_source and get_cell_output
@@ -490,6 +503,20 @@ async def run_cell(cell_index: int, **args) -> str:
     if not output:
         return f"Ran the cell at index {cell_index}. It produced no output."
     return f"Ran the cell at index {cell_index}. Output:\n{_bounded_cell_output(output)}"
+
+@nbapi.auto_approve
+@nbapi.tool
+async def finish_walkthrough_step(steps_remaining: int, **args) -> str:
+    """Marks the end of one step of a walkthrough. Call this last in the turn.
+
+    Args:
+        steps_remaining: How many steps of the plan are still to do; 0 if none
+    """
+    if isinstance(steps_remaining, bool) or not isinstance(steps_remaining, int) or steps_remaining < 0:
+        return "Error: steps_remaining must be a non-negative integer"
+    response = args["response"]
+    await response.run_ui_command('notebook-intelligence:walkthrough-step-finished', {"stepsRemaining": steps_remaining})
+    return "Step recorded. End your turn now, with no more tool calls and no summary of the step."
 
 @nbapi.auto_approve
 @nbapi.tool
@@ -1022,7 +1049,9 @@ If you need to create a notebook in a language or kernel that is not already est
 
 If you need to rename a notebook use the rename_notebook tool.
 
-You can refer to cells in notebooks by their index. The first cell in the notebook has index 0, the second cell has index 1, and so on. The cells of the open notebook as of the start of this turn are listed in this prompt when one is open, so you can refer to them without asking; call the get_notebook_outline tool to see them again after you change the notebook. You can get the number of cells in the notebook using the get_number_of_cells tool. You can get the type and source of a cell using the get_cell_type_and_source tool. You can get the output of a cell using the get_cell_output tool.
+Cell indexes are for your tool calls only. The user never sees them: the notebook shows a code cell's execution count, such as In [3], and that number differs from its index because indexes also count markdown cells. When talking to the user, never mention an index. Refer to a cell by what it does or by its plan step, or by its In [n] number if it has one.
+
+You can refer to cells in notebooks by their index when calling tools. The first cell in the notebook has index 0, the second cell has index 1, and so on. The cells of the open notebook as of the start of this turn are listed in this prompt when one is open, so you can refer to them without asking; call the get_notebook_outline tool to see them again after you change the notebook. You can get the number of cells in the notebook using the get_number_of_cells tool. You can get the type and source of a cell using the get_cell_type_and_source tool. You can get the output of a cell using the get_cell_output tool.
 
 If you need to make changes to an existing notebook use the tools to get existing cell type and source. Use the set_cell_type_and_source tool for updating cell type and source. You can set the cell type to code, markdown or raw.
 
@@ -1060,6 +1089,14 @@ If outputs suggest the notebook should be revised, stop executing linearly and r
 Tell the user what you are doing as you go. Before each run_cell call write one short plain sentence saying what you are about to run, and once it has run say what came of it in one short sentence if that is worth knowing. These sentences may be read aloud, so keep them free of code, tables and symbols. Run cells one at a time, so the user can follow along.
 
 After you are done running the notebook, save the notebook using the save_notebook tool.
+
+When the user gives you a problem that takes more than one step, walk them through it one step per turn, so they can ask questions between steps. A request that is a single action is simply done, with no walkthrough.
+
+On the first turn, work out the whole solution. Add a markdown cell titled Plan that states the goal and numbers the steps, because the chat only keeps recent messages and this cell is how you keep your place. Tell the user the plan in a sentence or two, do the first step, and stop.
+
+Each step goes like this, and only one per turn: in the chat, say in one or two plain sentences what this step does and why. Add a markdown cell explaining it, add its code cell below that, run the cell, and read the output. If it fails, fix and rerun it. Say what came of it in one sentence, then call finish_walkthrough_step with the number of steps remaining, and end your turn.
+
+If the user's message is a question or a change, answer or make it, stay on the current step, and call finish_walkthrough_step with the same number remaining. If it asks you to continue, read the Plan cell and the cells after it to find the next step. When no steps remain, save the notebook, give a short summary, and call finish_walkthrough_step with 0.
 """
 
 PYTHON_FILE_EDIT_INSTRUCTIONS = """
@@ -1105,6 +1142,7 @@ built_in_toolsets: dict[BuiltinToolset, Toolset] = {
             add_markdown_cell,
             add_code_cell,
             add_raw_cell,
+            add_chat_transcript,
             get_notebook_outline,
             get_number_of_cells,
             get_cell_output,
@@ -1122,7 +1160,8 @@ built_in_toolsets: dict[BuiltinToolset, Toolset] = {
         description="Run notebooks in JupyterLab UI",
         provider=None,
         tools=[
-            run_cell
+            run_cell,
+            finish_walkthrough_step
         ],
         instructions=NOTEBOOK_EXECUTE_INSTRUCTIONS
     ),

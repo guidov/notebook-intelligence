@@ -129,6 +129,8 @@ import {
   waitForDuration
 } from './utils';
 import { appendCellIndex, NotebookCellType } from './notebook-cells';
+import { noteWalkthroughStep, waitForSpeech } from './voice';
+import { currentChatTranscript } from './chat-transcript';
 import { cellOutputAsContextBundle } from './cell-output-bundle';
 import { claimMCPTempFileName } from './mcp-config-temp-file';
 import { saveMCPConfig } from './mcp-config-save';
@@ -2271,6 +2273,8 @@ const plugin: JupyterFrontEndPlugin<INotebookIntelligence> = {
           cells: widget.content.widgets.map(cell => ({
             type: cell.model.type,
             source: cell.model.sharedModel.getSource(),
+            executionCount:
+              cell instanceof CodeCell ? cell.model.executionCount : null,
             output: cell instanceof CodeCell ? cellOutputAsText(cell) : ''
           }))
         };
@@ -2319,6 +2323,8 @@ const plugin: JupyterFrontEndPlugin<INotebookIntelligence> = {
         if (!np) {
           return false;
         }
+        // Finish saying what this cell is about before running it.
+        await waitForSpeech();
         const cellIndex = args.cellIndex as number;
         np.content.activeCellIndex = cellIndex;
         await followCell(np, cellIndex);
@@ -2331,6 +2337,32 @@ const plugin: JupyterFrontEndPlugin<INotebookIntelligence> = {
         await NotebookActions.run(np.content, np.sessionContext);
         // Start of the cell, so output taller than the view reads from its top.
         await followCell(np, cellIndex, 'start');
+      }
+    });
+
+    app.commands.addCommand(CommandIDs.addChatTranscriptToNotebook, {
+      execute: args => {
+        const np = resolveTargetNotebook(args);
+        if (!np) {
+          return false;
+        }
+        const model = np.model.sharedModel;
+        const newCellIndex = appendCellIndex(model.cells);
+        model.insertCell(newCellIndex, {
+          cell_type: 'markdown',
+          metadata: { trusted: true },
+          source: currentChatTranscript()
+        });
+        void followCell(np, newCellIndex);
+
+        return { cellIndex: newCellIndex };
+      }
+    });
+
+    app.commands.addCommand(CommandIDs.walkthroughStepFinished, {
+      execute: args => {
+        noteWalkthroughStep(args.stepsRemaining as number);
+        return true;
       }
     });
 

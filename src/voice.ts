@@ -81,12 +81,12 @@ export function speakableSegments(contents: ReadonlyArray<ISpeakableContent>): {
 }
 
 /**
- * Speaks narration one piece at a time without falling behind the agent. It
- * never cuts off what is playing, but a piece still waiting when a newer one
- * arrives is dropped, since it describes a step that has already happened.
+ * Speaks narration in order, one piece at a time, never cutting off what is
+ * playing. run_cell waits for it through waitForSpeech, so a long explanation
+ * holds the agent back rather than falling behind it.
  */
 export class SpeechQueue {
-  private _waiting: string | null = null;
+  private _waiting: string[] = [];
   private _draining: Promise<void> = Promise.resolve();
   private _speaking = false;
   private _muted = false;
@@ -101,11 +101,16 @@ export class SpeechQueue {
     return this._speaking;
   }
 
+  /** True after an interruption, until the next turn. */
+  get muted(): boolean {
+    return this._muted;
+  }
+
   enqueue(text: string): void {
     if (this._muted) {
       return;
     }
-    this._waiting = text;
+    this._waiting.push(text);
     if (!this._speaking) {
       this._speaking = true;
       this._onSpeakingChanged(true);
@@ -116,7 +121,7 @@ export class SpeechQueue {
   /** Stops accepting speech until reset(), for when the user has said enough. */
   mute(): void {
     this._muted = true;
-    this._waiting = null;
+    this._waiting = [];
   }
 
   /** A new turn: speech is welcome again, even after an interruption. */
@@ -131,9 +136,8 @@ export class SpeechQueue {
 
   private async _drain(): Promise<void> {
     try {
-      while (this._waiting !== null) {
-        const text = this._waiting;
-        this._waiting = null;
+      while (this._waiting.length > 0) {
+        const text = this._waiting.shift() as string;
         if ((await this._speak(text)) === 'interrupted') {
           this.mute();
         }
@@ -146,6 +150,40 @@ export class SpeechQueue {
       this._onSpeakingChanged(false);
     }
   }
+}
+
+// A narration sentence joins the queue once React has rendered the tool call
+// that follows it, a moment after the run command arrives.
+const SPEECH_SETTLE_MS = 100;
+
+/** Sent for the user when a hands-free walkthrough moves on by itself. */
+export const CONTINUE_PROMPT = 'Continue with the next step.';
+
+let speechGate: (() => Promise<void>) | null = null;
+let walkthroughStepsRemaining: number | null = null;
+
+/** Registers what the run command waits on; null when no voice controls exist. */
+export function setSpeechGate(gate: (() => Promise<void>) | null): void {
+  speechGate = gate;
+}
+
+export async function waitForSpeech(): Promise<void> {
+  if (speechGate) {
+    await new Promise(resolve => setTimeout(resolve, SPEECH_SETTLE_MS));
+    await speechGate();
+  }
+}
+
+/** The agent says a walkthrough step ended, and how many are left. */
+export function noteWalkthroughStep(stepsRemaining: number): void {
+  walkthroughStepsRemaining = stepsRemaining;
+}
+
+/** What the agent reported this turn, cleared so it cannot leak into the next. */
+export function takeWalkthroughStep(): number | null {
+  const steps = walkthroughStepsRemaining;
+  walkthroughStepsRemaining = null;
+  return steps;
 }
 
 /** Splice dictated text over the selection, spaced from its neighbours. */
@@ -200,19 +238,35 @@ export function encodeWav(samples: Float32Array, sampleRate: number): Blob {
 export class EndOfSpeechDetector {
   private _speechMs = 0;
   private _quietMs = 0;
+  private _lastChunkLoud = false;
+  private _noiseFloor = 0;
 
   constructor(
     private readonly _threshold = 0.012,
-    private readonly _minSpeechMs = 250,
+    private readonly _minSpeechMs = 400,
     private readonly _endSilenceMs = 1100
   ) {}
+
+  /** True when someone is talking or has talked; a lone click does not count. */
+  get heardSpeech(): boolean {
+    return this._lastChunkLoud || this._speechMs >= this._minSpeechMs;
+  }
 
   /** Returns true once the utterance has ended. */
   push(samples: Float32Array, sampleRate: number): boolean {
     const durationMs = (samples.length / sampleRate) * 1000;
     const energy = samples.reduce((sum, sample) => sum + sample * sample, 0);
     const rms = Math.sqrt(energy / Math.max(samples.length, 1));
-    if (rms >= this._threshold) {
+    // Speech has to stand out from the room. The floor drops at once and climbs
+    // over seconds, so a fan raises it and a sentence barely does.
+    this._lastChunkLoud =
+      rms >= Math.max(this._threshold, this._noiseFloor * 2.5);
+    this._noiseFloor =
+      rms < this._noiseFloor
+        ? rms
+        : this._noiseFloor +
+          (rms - this._noiseFloor) * Math.min(1, durationMs / 5000);
+    if (this._lastChunkLoud) {
       this._speechMs += durationMs;
       this._quietMs = 0;
     } else if (this._speechMs >= this._minSpeechMs) {
