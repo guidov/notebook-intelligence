@@ -10,6 +10,10 @@ For each release we list user-facing changes grouped as **Added**, **Changed**, 
 
 ## [Unreleased]
 
+### Added
+
+- **Local voice in the chat footer.** Dictate into the prompt, have replies read aloud, or hold a hands-free conversation, on a local whisper.cpp server and Kokoro TTS. The push-to-talk key of `dictate.py` interrupts speech. See [Local voice](docs/voice.md).
+
 ### Changed
 
 - **Dependency floors raised past newly published advisories** (#518). The Python floors move to `litellm>=1.96.2`, `mcp>=1.30.0`, `urllib3>=2.8.0`, and `aiohttp>=3.14.4`, and the build requires `jupyterlab>=4.6.4`. litellm backported its fix to each minor line from 1.88 to 1.96, so 1.96.2 is the lowest floor that excludes every unpatched release. The `mcp` advisory affects only the StreamableHTTP server, which NBI does not use. npm resolutions were raised or added for `brace-expansion`, `sanitize-html`, `serialize-javascript`, `undici`, `handlebars`, `shell-quote`, and `source-map-js`; of those, only `sanitize-html` reaches the shipped bundle.

@@ -81,6 +81,7 @@ from notebook_intelligence.claude import (
     resolve_permission_mode,
 )
 from notebook_intelligence.claude_mcp_manager import ClaudeMCPManager
+from notebook_intelligence.voice import voice_handlers
 from notebook_intelligence.chat_history_budget import (
     CHAT_INPUT_BUDGET_RATIO,
     text_token_count as _token_count,
@@ -5031,6 +5032,7 @@ class NotebookIntelligence(ExtensionApp):
             (route_pattern_plugins_marketplace, PluginsMarketplaceListHandler),
             (route_pattern_plugins_detail, PluginsDetailHandler),
             (route_pattern_plugins, PluginsListHandler),
+            *voice_handlers(base_url),
             (route_pattern_copilot, WebsocketCopilotHandler),
         ]
         web_app.add_handlers(host_pattern, NotebookIntelligence.handlers)

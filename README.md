@@ -217,6 +217,10 @@ NBI reloads open document tabs when their files change on disk, so edits an AI a
 
 When JupyterLab is set to another language through a language pack, turn on **NBI Settings dialog → Language → "Reply in my JupyterLab language"** (default off) to have the AI write its chat replies and Chatbook cell descriptions in that language, in every chat mode (the configured provider, Claude, and ACP agents). Code, identifiers, file names and file contents are left as they are. The language is sent to the model by the English name of its JupyterLab language pack ("German (Germany)"), and while JupyterLab is in English, or the setting is off, prompts are unchanged. In Claude and ACP mode the instruction goes with each message rather than a slash command, and a conversation keeps following it after the setting is turned off until you start a new chat.
 
+### Local voice
+
+The chat footer can dictate into the prompt, read replies aloud and hold a hands-free conversation, using a local whisper.cpp server and Kokoro TTS. Audio stays on your machine, whichever model you chat with. See [Local voice](docs/voice.md).
+
 ## Configuration
 
 Configure your provider, model, and API key from NBI Settings — the gear icon in the chat panel, the `/settings` chat command, or the JupyterLab command palette. For background, see the [provider blog post](https://nbi.plmbr.dev/blog/archive/support-for-any-llm-provider/).

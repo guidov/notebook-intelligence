@@ -1,0 +1,43 @@
+# Local voice
+
+The chat footer can dictate into the prompt, read replies aloud, and hold a hands-free conversation. It runs on the services of [claude-agy-voice-engine](https://github.com/guidov/claude-agy-voice-engine) and works with any chat model, because audio is handled before the prompt is sent and after the reply arrives. Speech never goes to the model provider.
+
+## Controls
+
+| Button     | What it does                                                                                                                     |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Microphone | Click to start dictating, click again to stop. The text lands at the cursor for you to edit and send.                            |
+| Speaker    | Reads each finished reply aloud. Remembered per browser.                                                                         |
+| Talk       | Hands-free: it listens until you stop speaking, sends what you said, speaks the reply, and listens again. Click again to end it. |
+| Stop       | Appears while speech is playing, and stops it.                                                                                   |
+
+Only the reply's text is read. Code blocks, tables, images, links' URLs and display math are skipped, since they are on screen; inline math is read as "the expression". Tool calls and reasoning stay silent.
+
+## What it uses
+
+| Path      | Service                                                                                                                          |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Listening | The browser captures 16 kHz audio and NBI posts it to the `whisper-server` in `dictate.toml`, with the fields `dictate.py` sends |
+| Speech    | The Kokoro bridge in `voicemode.env` synthesizes WAV, and the Jupyter server plays it with `pw-play`                             |
+
+NBI goes to `whisper-server` directly rather than through the bridge on `:2022`, because the bridge drops `prompt`, the vocabulary hint in `dictate.toml`.
+
+Speech plays on the machine running Jupyter, not the one running the browser. A Jupyter server run as a system service still reaches your PipeWire session, through `/run/user/<uid>`, as long as that user is logged in. The voice, speed and pronunciation rules come from `VOICEMODE_VOICES`, `VOICEMODE_TTS_SPEED` and `VOICEMODE_PRONOUNCE`.
+
+| Setting                    | Default                               |
+| -------------------------- | ------------------------------------- |
+| `NBI_VOICE_DICTATE_CONFIG` | `~/intel-speech-to-text/dictate.toml` |
+| `NBI_VOICE_VOICEMODE_ENV`  | `~/.voicemode/voicemode.env`          |
+
+A dimmed microphone means a service is unreachable. Its tooltip names which one, and clicking it checks again.
+
+## With `dictate.py`
+
+The push-to-talk key keeps working as before, since the chat prompt is a text field like any other. It also interrupts speech: `dictate.py` runs `pkill -f voicemode_summary` when the key goes down, and NBI's audio files carry that name. A hands-free conversation then goes straight back to listening, so if you hold the key to answer, both `dictate.py` and the panel hear you and the text may arrive twice. Use one or the other within a conversation.
+
+## Limits
+
+- **Microphone access needs a secure context.** `localhost` and HTTPS qualify; plain HTTP to another host does not, and the browser offers no microphone.
+- **Firefox** refuses to connect a microphone to a 16 kHz audio graph. Use a Chromium browser.
+- **Claude mode speaks twice** if your Claude Code `Stop` hook runs `voicemode-speak-summary`, as `claude-agy-voice-engine` installs it. Leave Read aloud off in Claude mode, or turn off the "user" setting source.
+- **Interruption by noise.** Hands-free listening ends on about a second of quiet, by level alone. It has no echo handling for speech from other sources, and a noisy room can keep it listening.

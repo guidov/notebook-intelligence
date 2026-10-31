@@ -1042,6 +1042,10 @@ msgstr ""
 msgid "Diagnostics"
 msgstr ""
 
+#: src/components/voice-controls.tsx
+msgid "Dictate into the prompt"
+msgstr ""
+
 #: src/chat-sidebar.tsx
 msgid "Directories cannot be attached as chat context."
 msgstr ""
@@ -1152,6 +1156,10 @@ msgstr ""
 
 #: src/components/claude-mcp-panel.tsx
 msgid "Enabling…"
+msgstr ""
+
+#: src/components/voice-controls.tsx
+msgid "End hands-free conversation"
 msgstr ""
 
 #: notebook_intelligence/claude.py
@@ -1612,6 +1620,10 @@ msgstr ""
 
 #: src/components/skills-panel.tsx
 msgid "Link to the repo root, a branch, or a subdirectory containing %1. Private repos work if %2 is set or %3 is configured on the Jupyter server."
+msgstr ""
+
+#: src/components/voice-controls.tsx
+msgid "Listening…"
 msgstr ""
 
 #: notebook_intelligence/readiness.py
@@ -2178,6 +2190,10 @@ msgstr ""
 msgid "Re-run the endpoint test once the endpoint is answering again. A transient failure cannot tell us whether tool calling works."
 msgstr ""
 
+#: src/components/voice-controls.tsx
+msgid "Read replies aloud"
+msgstr ""
+
 #: src/components/readiness-card.tsx
 msgid "Readiness check failed: %1"
 msgstr ""
@@ -2578,6 +2594,10 @@ msgstr ""
 msgid "Source: %1 · last sync: %2"
 msgstr ""
 
+#: src/components/voice-controls.tsx
+msgid "Speaking…"
+msgstr ""
+
 #: src/components/plugins-panel.tsx
 msgid "Specify manually"
 msgstr ""
@@ -2610,6 +2630,10 @@ msgstr ""
 msgid "Start an opencode session in a Jupyter terminal"
 msgstr ""
 
+#: src/components/voice-controls.tsx
+msgid "Start hands-free conversation"
+msgstr ""
+
 #: src/components/settings-panel.tsx
 msgid "Status"
 msgstr ""
@@ -2618,8 +2642,20 @@ msgstr ""
 msgid "Still working, server may be slow"
 msgstr ""
 
+#: src/components/voice-controls.tsx
+msgid "Stop dictating"
+msgstr ""
+
 #: src/chat-sidebar.tsx
 msgid "Stop generating"
+msgstr ""
+
+#: src/components/voice-controls.tsx
+msgid "Stop reading replies aloud"
+msgstr ""
+
+#: src/components/voice-controls.tsx
+msgid "Stop speaking"
 msgstr ""
 
 #: src/chat-sidebar.tsx
@@ -2740,6 +2776,10 @@ msgstr ""
 msgid "The binary resolves but does not start. On a network filesystem this is often the install tree being slow to read; otherwise check it runs from a terminal."
 msgstr ""
 
+#: src/voice.ts
+msgid "The browser only allows the microphone on localhost or HTTPS, and this page is at %1"
+msgstr ""
+
 #: src/components/perf-panel.tsx
 msgid "The check did not return within its budget. A hung stat on a network filesystem looks exactly like this, and is itself the finding."
 msgstr ""
@@ -2806,6 +2846,10 @@ msgstr ""
 
 #: notebook_intelligence/readiness.py
 msgid "The request succeeded but nothing streamed."
+msgstr ""
+
+#: src/handler.ts
+msgid "The server answered %1"
 msgstr ""
 
 #: notebook_intelligence/readiness.py
@@ -2938,6 +2982,10 @@ msgstr ""
 msgid "Tracking upstream from %1 (last sync: %2)"
 msgstr ""
 
+#: src/components/voice-controls.tsx
+msgid "Transcribing…"
+msgstr ""
+
 #: src/components/claude-mcp-panel.tsx
 msgid "Transport"
 msgstr ""
@@ -3036,6 +3084,14 @@ msgstr ""
 
 #: src/components/skills-panel.tsx
 msgid "View skill"
+msgstr ""
+
+#: src/components/voice-controls.tsx
+msgid "Voice is unavailable (%1). Click to check again."
+msgstr ""
+
+#: src/components/voice-controls.tsx
+msgid "Voice: %1"
 msgstr ""
 
 #: src/components/perf-panel.tsx
@@ -3152,6 +3208,10 @@ msgstr ""
 
 #: src/components/perf-panel.tsx
 msgid "stat %1, write+fsync %2 (median of %3)"
+msgstr ""
+
+#: src/components/voice-controls.tsx
+msgid "the Jupyter server needs a restart to load voice"
 msgstr ""
 
 #: src/components/claude-scope.ts

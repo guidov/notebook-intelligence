@@ -381,9 +381,16 @@
 
 .sidebar-user-input .user-input-footer {
   display: flex;
-  flex-direction: row;
+  flex-flow: row wrap;
   align-items: center;
   gap: 4px;
+}
+
+/* Voice and Send wrap together onto their own line in a narrow sidebar. */
+.user-input-footer-actions {
+  display: flex;
+  align-items: center;
+  margin-inline-start: auto;
 }
 
 .chat-mode-widgets-container {
@@ -4487,4 +4494,41 @@ svg.access-token-warning {
 .nbi-chatbook-mention-option:hover,
 .nbi-chatbook-mention-option.active {
   background: var(--jp-layout-color2);
+}
+
+.nbi-voice-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-inline-end: 4px;
+}
+
+.nbi-voice-status {
+  font-size: var(--jp-ui-font-size0);
+  color: var(--jp-ui-font-color2);
+  margin-inline-end: 4px;
+  white-space: nowrap;
+}
+
+.nbi-voice-status:empty {
+  margin: 0;
+}
+
+.nbi-voice-controls .user-input-footer-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.nbi-voice-controls .user-input-footer-button.nbi-voice-active {
+  color: var(--jp-brand-color1);
+}
+
+.nbi-voice-controls .user-input-footer-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.user-input-footer-button.nbi-voice-unavailable {
+  opacity: 0.4;
+  margin-inline-end: 4px;
 }

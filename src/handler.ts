@@ -4,7 +4,7 @@ import { URLExt } from '@jupyterlab/coreutils';
 
 import { ServerConnection } from '@jupyterlab/services';
 
-import { getCatalogLocale } from './i18n';
+import { getCatalogLocale, getTrans } from './i18n';
 
 /**
  * The query parameter naming the language the server writes in; matches
@@ -65,9 +65,13 @@ export async function requestAPI<T>(
   }
 
   if (!response.ok) {
+    const trans = getTrans();
+    // A body that is not JSON is the server's HTML error page, not a message.
     throw new ServerConnection.ResponseError(
       response,
-      data.message || data.error || data
+      data.message ||
+        data.error ||
+        trans.__('The server answered %1', response.status)
     );
   }
 

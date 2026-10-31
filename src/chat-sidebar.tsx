@@ -45,6 +45,8 @@ import {
 } from './tokens';
 import { JupyterFrontEnd } from '@jupyterlab/application';
 import { MarkdownRenderer as OriginalMarkdownRenderer } from './markdown-renderer';
+import { VoiceControls } from './components/voice-controls';
+import { insertDictation, replyTextOf } from './voice';
 const MarkdownRenderer = memo(OriginalMarkdownRenderer);
 
 import copySvgstr from '../style/icons/copy.svg';
@@ -4741,7 +4743,36 @@ function SidebarComponent(props: any) {
                 ></span>
               )}
             </div>
-            <div>
+            <div className="user-input-footer-actions">
+              <VoiceControls
+                requestInProgress={copilotRequestInProgress}
+                getLastReply={() => {
+                  const last = chatMessages[chatMessages.length - 1];
+                  return last?.from === 'copilot' && !last.stopped
+                    ? replyTextOf(last.contents)
+                    : '';
+                }}
+                onDictated={text => {
+                  const input = promptInputRef.current;
+                  const { prompt: newPrompt, cursor } = insertDictation(
+                    prompt,
+                    text,
+                    input?.selectionStart ?? prompt.length,
+                    input?.selectionEnd ?? prompt.length
+                  );
+                  setPrompt(newPrompt);
+                  filterPrefixSuggestions(newPrompt);
+                  input?.focus();
+                  requestAnimationFrame(() =>
+                    input?.setSelectionRange(cursor, cursor)
+                  );
+                }}
+                onUtterance={text =>
+                  void handleUserInputSubmitRef.current({
+                    promptOverride: text
+                  })
+                }
+              />
               <button
                 type="button"
                 className={`jp-Dialog-button jp-mod-styled send-button${
