@@ -7,11 +7,13 @@ The chat footer can dictate into the prompt, read replies aloud, and hold a hand
 | Button     | What it does                                                                                                                     |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | Microphone | Click to start dictating, click again to stop. The text lands at the cursor for you to edit and send.                            |
-| Speaker    | Reads each finished reply aloud. Remembered per browser.                                                                         |
+| Speaker    | Reads what the agent says aloud. Remembered per browser.                                                                         |
 | Talk       | Hands-free: it listens until you stop speaking, sends what you said, speaks the reply, and listens again. Click again to end it. |
 | Stop       | Appears while speech is playing, and stops it.                                                                                   |
 
-Only the reply's text is read. Code blocks, tables, images, links' URLs and display math are skipped, since they are on screen; inline math is read as "the expression". Tool calls and reasoning stay silent.
+Only what the agent says to you is read, as it says it: each sentence of narration between tool calls, then its final reply. Tool calls, their parameters and reasoning stay silent. Code blocks, tables, images, links' URLs and display math are skipped, since they are on screen; inline math is read as "the expression".
+
+Speech never cuts itself off, but it does not fall behind either: if the agent moves on while narration is still waiting to be spoken, the waiting piece is dropped. Interrupting speech silences the rest of that turn.
 
 ## What it uses
 

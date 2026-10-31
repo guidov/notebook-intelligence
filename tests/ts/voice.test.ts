@@ -5,7 +5,9 @@ import {
   encodeWav,
   EndOfSpeechDetector,
   insertDictation,
-  replyTextOf
+  speakableSegments,
+  SpeechOutcome,
+  SpeechQueue
 } from '../../src/voice';
 
 function readBlob(blob: Blob): Promise<ArrayBuffer> {
@@ -102,15 +104,115 @@ describe('insertDictation', () => {
   });
 });
 
-describe('replyTextOf', () => {
-  it('joins streamed markdown and skips everything else', () => {
-    expect(
-      replyTextOf([
-        { type: ResponseStreamDataType.MarkdownPart, content: 'Hel' },
-        { type: ResponseStreamDataType.ToolCall, content: { name: 'x' } },
-        { type: ResponseStreamDataType.MarkdownPart, content: 'lo' },
-        { type: ResponseStreamDataType.Markdown, content: '.' }
-      ])
-    ).toBe('Hello.');
+describe('speakableSegments', () => {
+  const text = (content: string) => ({
+    type: ResponseStreamDataType.MarkdownPart,
+    content
+  });
+  const notice = {
+    type: ResponseStreamDataType.Markdown,
+    content: "&#x2713; Calling tool 'run_cell'...",
+    contentDetail: { title: 'Parameters', content: '{"cell_index": 3}' }
+  };
+
+  it('keeps text being written as current', () => {
+    expect(speakableSegments([text('Hel'), text('lo')])).toEqual({
+      finished: [],
+      current: 'Hello'
+    });
+  });
+
+  it('never includes a tool call or its parameters', () => {
+    const { finished, current } = speakableSegments([
+      text('Running step one.'),
+      notice,
+      text('Done.')
+    ]);
+    expect(finished).toEqual(['Running step one.']);
+    expect(current).toBe('Done.');
+  });
+
+  it('treats a tool call card as a boundary too', () => {
+    const { finished } = speakableSegments([
+      text('Running.'),
+      { type: ResponseStreamDataType.ToolCall, content: { name: 'x' } }
+    ]);
+    expect(finished).toEqual(['Running.']);
+  });
+
+  it('has nothing to say across consecutive tool calls', () => {
+    expect(speakableSegments([notice, notice]).finished).toEqual([]);
+  });
+});
+
+describe('SpeechQueue', () => {
+  function setup(outcome: SpeechOutcome = 'finished') {
+    const spoken: string[] = [];
+    const releases: Array<() => void> = [];
+    const onError = jest.fn();
+    const queue = new SpeechQueue(
+      text => {
+        spoken.push(text);
+        return new Promise(resolve => releases.push(() => resolve(outcome)));
+      },
+      jest.fn(),
+      onError
+    );
+    const finishCurrent = async () => {
+      releases.shift()?.();
+      await new Promise(resolve => setTimeout(resolve));
+    };
+    return { queue, spoken, finishCurrent, onError };
+  }
+
+  it('does not cut off what is playing', () => {
+    const { queue, spoken } = setup();
+    queue.enqueue('one');
+    queue.enqueue('two');
+    expect(spoken).toEqual(['one']);
+  });
+
+  it('skips narration the agent has already moved past', async () => {
+    const { queue, spoken, finishCurrent } = setup();
+    queue.enqueue('one');
+    queue.enqueue('stale');
+    queue.enqueue('latest');
+    await finishCurrent();
+    await finishCurrent();
+    expect(spoken).toEqual(['one', 'latest']);
+    await queue.drained();
+  });
+
+  it('stays quiet for the rest of the turn once interrupted', async () => {
+    const { queue, spoken, finishCurrent } = setup('interrupted');
+    queue.enqueue('one');
+    queue.enqueue('dropped');
+    await finishCurrent();
+    await queue.drained();
+    queue.enqueue('later in the turn');
+    expect(spoken).toEqual(['one']);
+  });
+
+  it('speaks again on the next turn', async () => {
+    const { queue, spoken, finishCurrent } = setup('interrupted');
+    queue.enqueue('one');
+    await finishCurrent();
+    queue.reset();
+    queue.enqueue('next turn');
+    expect(spoken).toEqual(['one', 'next turn']);
+    await finishCurrent();
+  });
+
+  it('reports a failure and stops', async () => {
+    const onError = jest.fn();
+    const queue = new SpeechQueue(
+      () => Promise.reject(new Error('no kokoro')),
+      jest.fn(),
+      onError
+    );
+    queue.enqueue('one');
+    await queue.drained();
+    expect(onError).toHaveBeenCalledWith(new Error('no kokoro'));
+    expect(queue.speaking).toBe(false);
   });
 });

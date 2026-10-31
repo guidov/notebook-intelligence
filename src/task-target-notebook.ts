@@ -15,6 +15,7 @@ export const NOTEBOOK_TARGETED_COMMAND_IDS: ReadonlySet<string> = new Set([
   CommandIDs.getCellTypeAndSource,
   CommandIDs.setCellTypeAndSource,
   CommandIDs.getNumberOfCells,
+  CommandIDs.getNotebookOutline,
   CommandIDs.getCellOutput,
   CommandIDs.insertCellAtIndex,
   CommandIDs.deleteCellAtIndex,

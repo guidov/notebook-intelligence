@@ -4,12 +4,13 @@ import os
 from typing import Union
 import json
 from notebook_intelligence import i18n
-from notebook_intelligence.api import ChatCommand, ChatParticipant, ChatRequest, ChatResponse, MarkdownData, ProgressData, Tool, ToolPreInvokeResponse
+from notebook_intelligence.api import BuiltinToolset, ChatCommand, ChatParticipant, ChatRequest, ChatResponse, MarkdownData, ProgressData, Tool, ToolPreInvokeResponse
 from notebook_intelligence.prompts import Prompts
 import base64
 import logging
 from notebook_intelligence.built_in_toolsets import built_in_toolsets
 from notebook_intelligence.chat_history_budget import budget_chat_messages
+from notebook_intelligence.notebook_outline import format_notebook_outline
 from notebook_intelligence.rule_injector import RuleInjector
 
 from notebook_intelligence.util import extract_llm_generated_code
@@ -516,6 +517,11 @@ class BaseChatParticipant(ChatParticipant):
                 built_in_toolset = built_in_toolsets[toolset]
                 if built_in_toolset.instructions is not None:
                     system_prompt += built_in_toolset.instructions + "\n"
+
+            if BuiltinToolset.NotebookEdit in request.tool_selection.built_in_toolsets:
+                outline = await response.run_ui_command('notebook-intelligence:get-notebook-outline', {})
+                if outline:
+                    system_prompt += format_notebook_outline(outline) + "\n"
 
             for extension_id, toolsets in request.tool_selection.extension_tools.items():
                 for toolset_id in toolsets.keys():

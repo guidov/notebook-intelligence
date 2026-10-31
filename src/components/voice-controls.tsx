@@ -15,9 +15,12 @@ import {
 import {
   EndOfSpeechDetector,
   fetchVoiceStatus,
+  ISpeakableContent,
   IVoiceStatus,
   MicRecorder,
+  speakableSegments,
   speakText,
+  SpeechQueue,
   stopSpeaking,
   transcribeRecording
 } from '../voice';
@@ -45,8 +48,12 @@ function saveReadAloud(value: boolean): void {
 export interface IVoiceControlsProps {
   /** True while a chat turn is streaming. */
   requestInProgress: boolean;
-  /** Reads the finished turn's reply; empty when it was stopped or has no text. */
-  getLastReply: () => string;
+  /** The turn's reply as it streams; null until the agent has started one. */
+  lastReply: {
+    id: string;
+    contents: ReadonlyArray<ISpeakableContent>;
+    stopped?: boolean;
+  } | null;
   /** Places dictated text in the prompt for the user to edit and send. */
   onDictated: (text: string) => void;
   /** Sends a hands-free utterance as a chat turn. */
@@ -55,7 +62,8 @@ export interface IVoiceControlsProps {
 
 /**
  * Microphone, read-aloud and hands-free talk controls for the chat footer.
- * Hands-free runs listen, send, wait for the reply, speak it, listen again.
+ * The agent's narration is spoken as it works and tool calls stay silent.
+ * Hands-free runs listen, send, speak the reply, listen again.
  */
 export function VoiceControls(props: IVoiceControlsProps) {
   const trans = useTrans();
@@ -68,6 +76,7 @@ export function VoiceControls(props: IVoiceControlsProps) {
   const talkingRef = useRef(false);
   const recorderRef = useRef<MicRecorder | null>(null);
   const wasInProgressRef = useRef(props.requestInProgress);
+  const spokenReplyRef = useRef({ id: '', count: 0 });
   const propsRef = useRef(props);
   propsRef.current = props;
 
@@ -165,33 +174,62 @@ export function VoiceControls(props: IVoiceControlsProps) {
     [startRecording]
   );
 
-  const speakReply = useCallback(
-    async (text: string) => {
-      setPhase('speaking');
-      try {
-        await speakText(text);
-        setPhase('idle');
-        if (talkingRef.current) {
-          await startListening();
+  const queueRef = useRef<SpeechQueue | null>(null);
+  if (!queueRef.current) {
+    queueRef.current = new SpeechQueue(
+      speakText,
+      speaking => {
+        // Never overwrite a recording the user started during the speech.
+        if (speaking) {
+          setPhase('speaking');
+        } else if (phaseRef.current === 'speaking') {
+          setPhase('idle');
         }
-      } catch (error) {
-        fail(error as Error);
-      }
-    },
-    [fail, setPhase, startListening]
-  );
+      },
+      error => fail(error)
+    );
+  }
+  const queue = queueRef.current;
 
   useEffect(() => {
-    const finished = wasInProgressRef.current && !props.requestInProgress;
+    const reply = props.lastReply;
+    const turnEnded = wasInProgressRef.current && !props.requestInProgress;
     wasInProgressRef.current = props.requestInProgress;
+
+    if (reply && reply.id !== spokenReplyRef.current.id) {
+      spokenReplyRef.current = { id: reply.id, count: 0 };
+      queue.reset();
+    }
+    if (reply?.stopped) {
+      queue.mute();
+      if (queue.speaking) {
+        void stopSpeaking();
+      }
+    }
     // Never talk over a recording the user started while the reply streamed.
-    if (!finished || phaseRef.current !== 'idle') {
-      return;
+    const recording =
+      phaseRef.current === 'dictating' || phaseRef.current === 'listening';
+    if (reply && !recording && (talkingRef.current || readAloud)) {
+      const { finished, current } = speakableSegments(reply.contents);
+      const said = turnEnded ? [...finished, current] : finished;
+      for (const text of said.slice(spokenReplyRef.current.count)) {
+        if (text.trim()) {
+          queue.enqueue(text);
+        }
+      }
+      spokenReplyRef.current.count = Math.max(
+        spokenReplyRef.current.count,
+        said.length
+      );
     }
-    if (talkingRef.current || readAloud) {
-      void speakReply(props.getLastReply());
+    if (turnEnded && talkingRef.current) {
+      void queue.drained().then(async () => {
+        if (talkingRef.current && phaseRef.current === 'idle') {
+          await startListening().catch(fail);
+        }
+      });
     }
-  }, [props.requestInProgress]);
+  }, [props.requestInProgress, props.lastReply]);
 
   // Silence the speakers and release the microphone when the sidebar goes away.
   useEffect(
@@ -199,6 +237,7 @@ export function VoiceControls(props: IVoiceControlsProps) {
       talkingRef.current = false;
       void recorderRef.current?.stop();
       recorderRef.current = null;
+      queue.mute();
       if (phaseRef.current === 'speaking') {
         void stopSpeaking();
       }
@@ -206,15 +245,20 @@ export function VoiceControls(props: IVoiceControlsProps) {
     []
   );
 
+  const silence = async () => {
+    queue.mute();
+    if (phaseRef.current === 'speaking') {
+      await stopSpeaking();
+    }
+  };
+
   const handleMicClick = async () => {
     if (phaseRef.current === 'dictating') {
       await finishRecording();
       return;
     }
     try {
-      if (phaseRef.current === 'speaking') {
-        await stopSpeaking();
-      }
+      await silence();
       await startRecording('dictating');
     } catch (error) {
       recorderRef.current = null;
@@ -226,8 +270,10 @@ export function VoiceControls(props: IVoiceControlsProps) {
     const next = !readAloud;
     setReadAloud(next);
     saveReadAloud(next);
-    if (!next && phaseRef.current === 'speaking') {
-      void stopSpeaking();
+    if (next) {
+      queue.reset();
+    } else {
+      void silence();
     }
   };
 
@@ -235,9 +281,7 @@ export function VoiceControls(props: IVoiceControlsProps) {
     if (talkingRef.current) {
       talkingRef.current = false;
       setTalking(false);
-      if (phaseRef.current === 'speaking') {
-        await stopSpeaking();
-      }
+      await silence();
       const recorder = recorderRef.current;
       recorderRef.current = null;
       await recorder?.stop();
@@ -247,9 +291,8 @@ export function VoiceControls(props: IVoiceControlsProps) {
     talkingRef.current = true;
     setTalking(true);
     try {
-      if (phaseRef.current === 'speaking') {
-        await stopSpeaking();
-      }
+      await silence();
+      queue.reset();
       // A reply still streaming starts the listening loop when it has been spoken.
       if (!props.requestInProgress) {
         await startListening();
@@ -311,7 +354,7 @@ export function VoiceControls(props: IVoiceControlsProps) {
           className="user-input-footer-button"
           aria-label={trans.__('Stop speaking')}
           title={trans.__('Stop speaking')}
-          onClick={() => void stopSpeaking().catch(fail)}
+          onClick={() => void silence().catch(fail)}
         >
           <MdStop aria-hidden="true" />
         </button>

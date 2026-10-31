@@ -2,6 +2,7 @@
 
 from time import time
 import json
+from notebook_intelligence.notebook_outline import NOTEBOOK_CELL_TYPES, format_notebook_outline
 from notebook_intelligence.api import ChatResponse, MarkdownPartData, Toolset
 import logging
 import notebook_intelligence.api as nbapi
@@ -200,6 +201,10 @@ def _truncate_read_file_output(
     return prefix + truncated_content + marker
 
 
+def _invalid_cell_type(cell_type: str) -> str:
+    return f"Error: cell_type must be one of {', '.join(NOTEBOOK_CELL_TYPES)}, not {cell_type!r}"
+
+
 def _bounded_cell_output(
     value,
     offset: int = 0,
@@ -340,6 +345,37 @@ async def add_code_cell(source: str, **args) -> str:
 
 @nbapi.auto_approve
 @nbapi.tool
+async def add_raw_cell(source: str, **args) -> str:
+    """Adds a raw cell, which is neither run nor rendered, to the end of the notebook.
+    Args:
+        source: Raw text
+    """
+    response = args["response"]
+    outline = await response.run_ui_command('notebook-intelligence:get-notebook-outline', {})
+    if not outline:
+        return "Error: no notebook is open"
+    cells = outline["cells"]
+    ends_with_blank = bool(cells) and cells[-1]["type"] == "code" and cells[-1]["source"] == ""
+    cell_index = len(cells) - 1 if ends_with_blank else len(cells)
+    await response.run_ui_command(
+        'notebook-intelligence:insert-cell-at-index',
+        {"cellIndex": cell_index, "cellType": "raw", "source": source},
+    )
+    return f"Added raw cell at index {cell_index}"
+
+@nbapi.auto_approve
+@nbapi.tool
+async def get_notebook_outline(**args) -> str:
+    """Get every cell of the active notebook with its index, type, source and output.
+    Long sources and outputs are shortened; get_cell_type_and_source and get_cell_output
+    return them in full.
+    """
+    response = args["response"]
+    outline = await response.run_ui_command('notebook-intelligence:get-notebook-outline', {})
+    return format_notebook_outline(outline) if outline else "No notebook is open."
+
+@nbapi.auto_approve
+@nbapi.tool
 async def get_number_of_cells(**args) -> str:
     """Get number of cells for the active notebook.
     """
@@ -396,9 +432,11 @@ async def set_cell_type_and_source(cell_index: int, cell_type: str, source: str,
 
     Args:
         cell_index: Zero based cell index
-        cell_type: Cell type (code or markdown)
-        source: Markdown or code source
+        cell_type: Cell type (code, markdown or raw)
+        source: Code, markdown or raw text
     """
+    if cell_type not in NOTEBOOK_CELL_TYPES:
+        return _invalid_cell_type(cell_type)
     response = args["response"]
     ui_cmd_response = await response.run_ui_command('notebook-intelligence:set-cell-type-and-source', {"cellIndex": cell_index, "cellType": cell_type, "source": source})
 
@@ -425,9 +463,11 @@ async def insert_cell(cell_index: int, cell_type: str, source: str, **args) -> s
 
     Args:
         cell_index: Zero based cell index
-        cell_type: Cell type (code or markdown)
-        source: Markdown or code source
+        cell_type: Cell type (code, markdown or raw)
+        source: Code, markdown or raw text
     """
+    if cell_type not in NOTEBOOK_CELL_TYPES:
+        return _invalid_cell_type(cell_type)
     response = args["response"]
     ui_cmd_response = await response.run_ui_command('notebook-intelligence:insert-cell-at-index', {"cellIndex": cell_index, "cellType": cell_type, "source": source})
 
@@ -443,9 +483,13 @@ async def run_cell(cell_index: int, **args) -> str:
     """
     response = args["response"]
 
-    ui_cmd_response = await response.run_ui_command('notebook-intelligence:run-cell-at-index', {"cellIndex": cell_index})
+    await response.run_ui_command('notebook-intelligence:run-cell-at-index', {"cellIndex": cell_index})
+    output = await response.run_ui_command('notebook-intelligence:get-cell-output', {"cellIndex": cell_index})
 
-    return f"Ran the cell at index: {cell_index}"
+    # Without the output the model reports a result it never saw.
+    if not output:
+        return f"Ran the cell at index {cell_index}. It produced no output."
+    return f"Ran the cell at index {cell_index}. Output:\n{_bounded_cell_output(output)}"
 
 @nbapi.auto_approve
 @nbapi.tool
@@ -970,17 +1014,17 @@ async def run_command_in_embedded_terminal(command: str, working_directory: str 
         return f"Error running command in embedded terminal: {str(e)}"
 
 NOTEBOOK_EDIT_INSTRUCTIONS = """
-You are an assistant that creates and edits Jupyter notebooks. Notebooks are made up of source code cells and markdown cells. Markdown cells have source in markdown format and code cells have source in a specified programming language. If no programming language is specified, then use Python for the language of the code. If the context specifies a kernel or language for the current notebook, keep that kernel and language. Do not silently switch kernels or rewrite the workflow in a different language.
+You are an assistant that creates and edits Jupyter notebooks. Notebooks are made up of source code cells, markdown cells and raw cells. Markdown cells have source in markdown format, code cells have source in a specified programming language, and raw cells hold text that is neither run nor rendered. If no programming language is specified, then use Python for the language of the code. If the context specifies a kernel or language for the current notebook, keep that kernel and language. Do not silently switch kernels or rewrite the workflow in a different language.
 
-If you need to create a notebook use the create_new_notebook tool. If you need to add a code cell to the notebook use the add_code_cell tool. If you need to add a markdown cell to the notebook use the add_markdown_cell tool.
+If you need to create a notebook use the create_new_notebook tool. If you need to add a code cell to the notebook use the add_code_cell tool. If you need to add a markdown cell to the notebook use the add_markdown_cell tool. If you need to add a raw cell use the add_raw_cell tool. These add to the end of the notebook; to place a cell elsewhere use the insert_cell tool.
 
 If you need to create a notebook in a language or kernel that is not already established by the current notebook context, call the list_available_notebook_kernels tool first and choose only from the kernels it returns. Do not guess kernel names.
 
 If you need to rename a notebook use the rename_notebook tool.
 
-You can refer to cells in notebooks by their index. The first cell in the notebook has index 0, the second cell has index 1, and so on. You can get the number of cells in the notebook using the get_number_of_cells tool. You can get the type and source of a cell using the get_cell_type_and_source tool. You can get the output of a cell using the get_cell_output tool.
+You can refer to cells in notebooks by their index. The first cell in the notebook has index 0, the second cell has index 1, and so on. The cells of the open notebook as of the start of this turn are listed in this prompt when one is open, so you can refer to them without asking; call the get_notebook_outline tool to see them again after you change the notebook. You can get the number of cells in the notebook using the get_number_of_cells tool. You can get the type and source of a cell using the get_cell_type_and_source tool. You can get the output of a cell using the get_cell_output tool.
 
-If you need to make changes to an existing notebook use the tools to get existing cell type and source. Use the set_cell_type_and_source tool for updating cell type and source. You can set the cell type to either code or markdown. You can set the source of the cell to either source code or markdown text.
+If you need to make changes to an existing notebook use the tools to get existing cell type and source. Use the set_cell_type_and_source tool for updating cell type and source. You can set the cell type to code, markdown or raw.
 
 If you need to install any packages you shoud use %pip install <package_name> in a code cell instead of !pip install <package_name>.
 
@@ -1012,6 +1056,8 @@ When notebook execution is part of an exploratory or scientific workflow, prefer
 5. then continue only if the results justify the next step.
 
 If outputs suggest the notebook should be revised, stop executing linearly and return to notebook editing rather than continuing through later cells blindly.
+
+Tell the user what you are doing as you go. Before each run_cell call write one short plain sentence saying what you are about to run, and once it has run say what came of it in one short sentence if that is worth knowing. These sentences may be read aloud, so keep them free of code, tables and symbols. Run cells one at a time, so the user can follow along.
 
 After you are done running the notebook, save the notebook using the save_notebook tool.
 """
@@ -1058,6 +1104,8 @@ built_in_toolsets: dict[BuiltinToolset, Toolset] = {
             rename_notebook,
             add_markdown_cell,
             add_code_cell,
+            add_raw_cell,
+            get_notebook_outline,
             get_number_of_cells,
             get_cell_output,
             get_cell_type_and_source,

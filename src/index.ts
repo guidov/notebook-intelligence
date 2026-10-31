@@ -32,7 +32,6 @@ import {
 } from '@codemirror/view';
 
 import { CodeCell } from '@jupyterlab/cells';
-import { ISharedNotebook } from '@jupyter/ydoc';
 
 import { ISettingRegistry } from '@jupyterlab/settingregistry';
 
@@ -129,6 +128,7 @@ import {
   markdownToComment,
   waitForDuration
 } from './utils';
+import { appendCellIndex, NotebookCellType } from './notebook-cells';
 import { cellOutputAsContextBundle } from './cell-output-bundle';
 import { claimMCPTempFileName } from './mcp-config-temp-file';
 import { saveMCPConfig } from './mcp-config-save';
@@ -1994,14 +1994,6 @@ const plugin: JupyterFrontEndPlugin<INotebookIntelligence> = {
       app.commands.notifyCommandChanged(CommandIDs.openClaudeCodeLauncher);
     });
 
-    const isNewEmptyNotebook = (model: ISharedNotebook) => {
-      return (
-        model.cells.length === 1 &&
-        model.cells[0].cell_type === 'code' &&
-        model.cells[0].source === ''
-      );
-    };
-
     const githubLoginRequired = () => {
       return (
         NBIAPI.config.usingGitHubCopilotModel &&
@@ -2051,9 +2043,7 @@ const plugin: JupyterFrontEndPlugin<INotebookIntelligence> = {
 
       const model = notebook.model.sharedModel;
 
-      const newCellIndex = isNewEmptyNotebook(model)
-        ? 0
-        : model.cells.length - 1;
+      const newCellIndex = appendCellIndex(model.cells);
       model.insertCell(newCellIndex, {
         cell_type: cellType,
         metadata: { trusted: true },
@@ -2126,6 +2116,19 @@ const plugin: JupyterFrontEndPlugin<INotebookIntelligence> = {
       return null;
     };
 
+    // Keeps the cell the agent is working on in view. This lives in the commands
+    // rather than in a tool so it cannot depend on the model remembering to call
+    // it, and it moves only the notebook's scroll position, never the user's tab.
+    const followCell = (
+      np: NotebookPanel,
+      cellIndex: number,
+      align: 'smart' | 'start' = 'smart'
+    ): Promise<unknown> => {
+      return np.content.scrollToItem(cellIndex, align).catch(error => {
+        console.debug(`[NBI] Could not scroll to cell ${cellIndex}`, error);
+      });
+    };
+
     const ensureAFileEditorIsActive = (): boolean => {
       const currentWidget = app.shell.currentWidget;
       const textFileOpen = currentWidget instanceof FileEditorWidget;
@@ -2149,14 +2152,13 @@ const plugin: JupyterFrontEndPlugin<INotebookIntelligence> = {
         }
         const model = np.model.sharedModel;
 
-        const newCellIndex = isNewEmptyNotebook(model)
-          ? 0
-          : model.cells.length - 1;
+        const newCellIndex = appendCellIndex(model.cells);
         model.insertCell(newCellIndex, {
           cell_type: 'markdown',
           metadata: { trusted: true },
           source: args.source as string
         });
+        void followCell(np, newCellIndex);
 
         return { cellIndex: newCellIndex };
       }
@@ -2170,14 +2172,13 @@ const plugin: JupyterFrontEndPlugin<INotebookIntelligence> = {
         }
         const model = np.model.sharedModel;
 
-        const newCellIndex = isNewEmptyNotebook(model)
-          ? 0
-          : model.cells.length - 1;
+        const newCellIndex = appendCellIndex(model.cells);
         model.insertCell(newCellIndex, {
           cell_type: 'code',
           metadata: { trusted: true },
           source: args.source as string
         });
+        void followCell(np, newCellIndex);
 
         return { cellIndex: newCellIndex };
       }
@@ -2207,7 +2208,7 @@ const plugin: JupyterFrontEndPlugin<INotebookIntelligence> = {
         const model = np.model.sharedModel;
 
         const cellIndex = args.cellIndex as number;
-        const cellType = args.cellType as 'code' | 'markdown';
+        const cellType = args.cellType as NotebookCellType;
         const cell = model.getCell(cellIndex);
 
         model.deleteCell(cellIndex);
@@ -2216,6 +2217,7 @@ const plugin: JupyterFrontEndPlugin<INotebookIntelligence> = {
           metadata: cell.metadata,
           source: args.source as string
         });
+        void followCell(np, cellIndex);
 
         return true;
       }
@@ -2253,6 +2255,28 @@ const plugin: JupyterFrontEndPlugin<INotebookIntelligence> = {
       }
     });
 
+    // Quietly null with no notebook open, unlike resolveTargetNotebook: every
+    // agent turn asks for this, and a turn about something else is not an error.
+    app.commands.addCommand(CommandIDs.getNotebookOutline, {
+      execute: args => {
+        const widget = args.notebookPath
+          ? docManager.findWidget(args.notebookPath as string)
+          : app.shell.currentWidget;
+        if (!(widget instanceof NotebookPanel && widget.model)) {
+          return null;
+        }
+        return {
+          path: widget.context.path,
+          activeCellIndex: widget.content.activeCellIndex,
+          cells: widget.content.widgets.map(cell => ({
+            type: cell.model.type,
+            source: cell.model.sharedModel.getSource(),
+            output: cell instanceof CodeCell ? cellOutputAsText(cell) : ''
+          }))
+        };
+      }
+    });
+
     app.commands.addCommand(CommandIDs.insertCellAtIndex, {
       execute: args => {
         const np = resolveTargetNotebook(args);
@@ -2261,13 +2285,14 @@ const plugin: JupyterFrontEndPlugin<INotebookIntelligence> = {
         }
         const model = np.model.sharedModel;
         const cellIndex = args.cellIndex as number;
-        const cellType = args.cellType as 'code' | 'markdown';
+        const cellType = args.cellType as NotebookCellType;
 
         model.insertCell(cellIndex, {
           cell_type: cellType,
           metadata: { trusted: true },
           source: args.source as string
         });
+        void followCell(np, cellIndex);
 
         return true;
       }
@@ -2294,7 +2319,9 @@ const plugin: JupyterFrontEndPlugin<INotebookIntelligence> = {
         if (!np) {
           return false;
         }
-        np.content.activeCellIndex = args.cellIndex as number;
+        const cellIndex = args.cellIndex as number;
+        np.content.activeCellIndex = cellIndex;
+        await followCell(np, cellIndex);
 
         // Drive the cell run via NotebookActions directly rather than the
         // app-level `notebook:run-cell` command. The command operates on the
@@ -2302,6 +2329,8 @@ const plugin: JupyterFrontEndPlugin<INotebookIntelligence> = {
         // resolved target avoids stealing focus from whichever tab the user
         // is on while the agent is running.
         await NotebookActions.run(np.content, np.sessionContext);
+        // Start of the cell, so output taller than the view reads from its top.
+        await followCell(np, cellIndex, 'start');
       }
     });
 

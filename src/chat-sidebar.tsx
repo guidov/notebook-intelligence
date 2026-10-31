@@ -46,7 +46,7 @@ import {
 import { JupyterFrontEnd } from '@jupyterlab/application';
 import { MarkdownRenderer as OriginalMarkdownRenderer } from './markdown-renderer';
 import { VoiceControls } from './components/voice-controls';
-import { insertDictation, replyTextOf } from './voice';
+import { insertDictation } from './voice';
 const MarkdownRenderer = memo(OriginalMarkdownRenderer);
 
 import copySvgstr from '../style/icons/copy.svg';
@@ -1533,8 +1533,13 @@ function SidebarComponent(props: any) {
   );
 
   const [showModeTools, setShowModeTools] = useState(false);
+  // Agent mode can edit and run the open notebook from the start. Both toolsets
+  // run without an approval step, and the footer's tools badge shows they are on.
   const toolSelectionsInitial: any = {
-    builtinToolsets: [],
+    builtinToolsets: [
+      BuiltinToolsetType.NotebookEdit,
+      BuiltinToolsetType.NotebookExecute
+    ],
     mcpServers: {},
     extensions: {}
   };
@@ -2425,6 +2430,15 @@ function SidebarComponent(props: any) {
   useEffect(() => {
     const handler = () => {
       toolConfigRef.current = NBIAPI.config.toolConfig;
+      // The default selection must not outrank an admin's disabled tools.
+      setToolSelections((current: any) => ({
+        ...current,
+        builtinToolsets: current.builtinToolsets.filter((id: string) =>
+          NBIAPI.config.toolConfig.builtinToolsets.some(
+            (toolset: { id: string }) => toolset.id === id
+          )
+        )
+      }));
       mcpServerSettingsRef.current = NBIAPI.config.mcpServerSettings;
       const newMcpServerEnabledState = mcpServerSettingsToEnabledState(
         toolConfigRef.current.mcpServers,
@@ -4746,12 +4760,11 @@ function SidebarComponent(props: any) {
             <div className="user-input-footer-actions">
               <VoiceControls
                 requestInProgress={copilotRequestInProgress}
-                getLastReply={() => {
-                  const last = chatMessages[chatMessages.length - 1];
-                  return last?.from === 'copilot' && !last.stopped
-                    ? replyTextOf(last.contents)
-                    : '';
-                }}
+                lastReply={
+                  chatMessages[chatMessages.length - 1]?.from === 'copilot'
+                    ? chatMessages[chatMessages.length - 1]
+                    : null
+                }
                 onDictated={text => {
                   const input = promptInputRef.current;
                   const { prompt: newPrompt, cursor } = insertDictation(

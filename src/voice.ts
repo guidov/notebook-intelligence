@@ -38,19 +38,114 @@ export async function stopSpeaking(): Promise<void> {
   await requestAPI<Record<string, never>>('voice/stop', { method: 'POST' });
 }
 
-/** The reply text of a turn: streamed markdown only, without tool cards or reasoning. */
-export function replyTextOf(
-  contents: ReadonlyArray<{ type: ResponseStreamDataType; content: unknown }>
-): string {
-  return contents
-    .filter(
-      item =>
-        item.type === ResponseStreamDataType.Markdown ||
-        item.type === ResponseStreamDataType.MarkdownPart
-    )
-    .map(item => item.content)
-    .filter((content): content is string => typeof content === 'string')
-    .join('');
+export interface ISpeakableContent {
+  type: ResponseStreamDataType;
+  content: unknown;
+  contentDetail?: unknown;
+}
+
+function isReplyText(item: ISpeakableContent): boolean {
+  // A tool call's "Calling tool" notice arrives as markdown too; its parameters
+  // in contentDetail are what tell it apart.
+  return (
+    (item.type === ResponseStreamDataType.Markdown ||
+      item.type === ResponseStreamDataType.MarkdownPart) &&
+    typeof item.content === 'string' &&
+    !item.contentDetail
+  );
+}
+
+/**
+ * Splits a turn into what the agent says to the user. Each run of reply text
+ * ends at the next tool call, so `finished` is what the agent has said and moved
+ * on from and `current` is still being written. Tool calls are never spoken.
+ */
+export function speakableSegments(contents: ReadonlyArray<ISpeakableContent>): {
+  finished: string[];
+  current: string;
+} {
+  const finished: string[] = [];
+  let current = '';
+  for (const item of contents) {
+    if (isReplyText(item)) {
+      current += item.content as string;
+    } else if (
+      current.trim() &&
+      (item.contentDetail || item.type === ResponseStreamDataType.ToolCall)
+    ) {
+      finished.push(current);
+      current = '';
+    }
+  }
+  return { finished, current };
+}
+
+/**
+ * Speaks narration one piece at a time without falling behind the agent. It
+ * never cuts off what is playing, but a piece still waiting when a newer one
+ * arrives is dropped, since it describes a step that has already happened.
+ */
+export class SpeechQueue {
+  private _waiting: string | null = null;
+  private _draining: Promise<void> = Promise.resolve();
+  private _speaking = false;
+  private _muted = false;
+
+  constructor(
+    private readonly _speak: (text: string) => Promise<SpeechOutcome>,
+    private readonly _onSpeakingChanged: (speaking: boolean) => void,
+    private readonly _onError: (error: Error) => void
+  ) {}
+
+  get speaking(): boolean {
+    return this._speaking;
+  }
+
+  enqueue(text: string): void {
+    if (this._muted) {
+      return;
+    }
+    this._waiting = text;
+    if (!this._speaking) {
+      this._speaking = true;
+      this._onSpeakingChanged(true);
+      this._draining = this._drain();
+    }
+  }
+
+  /** Stops accepting speech until reset(), for when the user has said enough. */
+  mute(): void {
+    this._muted = true;
+    this._waiting = null;
+  }
+
+  /** A new turn: speech is welcome again, even after an interruption. */
+  reset(): void {
+    this._muted = false;
+  }
+
+  /** Resolves when nothing is playing or waiting. */
+  drained(): Promise<void> {
+    return this._draining;
+  }
+
+  private async _drain(): Promise<void> {
+    try {
+      while (this._waiting !== null) {
+        const text = this._waiting;
+        this._waiting = null;
+        if ((await this._speak(text)) === 'interrupted') {
+          this.mute();
+        }
+      }
+    } catch (error) {
+      this.mute();
+      this._onError(error as Error);
+    } finally {
+      this._speaking = false;
+      this._onSpeakingChanged(false);
+    }
+  }
 }
 
 /** Splice dictated text over the selection, spaced from its neighbours. */

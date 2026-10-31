@@ -13,6 +13,8 @@ For each release we list user-facing changes grouped as **Added**, **Changed**, 
 ### Added
 
 - **Local voice in the chat footer.** Dictate into the prompt, have replies read aloud, or hold a hands-free conversation, on a local whisper.cpp server and Kokoro TTS. The push-to-talk key of `dictate.py` interrupts speech. See [Local voice](docs/voice.md).
+- **The agent knows the open notebook and can work on it from the first message.** In Agent mode, Notebook edit and Notebook execute are on by default, every turn starts with an outline of the notebook's cells, types, sources and outputs, and a `get_notebook_outline` tool re-reads it. Raw cells are supported through `add_raw_cell`, `insert_cell` and `set_cell_type_and_source`. Both toolsets run without an approval step, so a model can now run the code it writes unless you untick Notebook execute.
+- **The notebook follows the agent.** Adding, editing or running a cell scrolls it into view, without changing tabs, and the agent says what it is about to run. With read aloud on, its narration is spoken as it works; tool calls stay silent.
 
 ### Changed
 
@@ -20,6 +22,8 @@ For each release we list user-facing changes grouped as **Added**, **Changed**, 
 
 ### Fixed
 
+- **Adding a cell to a notebook puts it at the end.** `add_code_cell` and `add_markdown_cell` inserted one position before the last cell, so later indexes pointed at the wrong cell. A trailing blank cell still stays last.
+- **`run_cell` returns the cell's output.** It only reported that the cell ran, which left the model to guess the result.
 - **Terminal drops reject filenames with control or misleading formatting characters.** File-browser drops and uploaded paths containing line breaks, terminal control characters, Unicode line/paragraph separators, or bidirectional formatting controls are skipped with a warning in both @-mention and raw modes. Other paths in the same drop still paste normally.
 - **ACP startup no longer lets npm projects choose the adapter.** Starting an adapter through `npx` could execute a package planted in the workspace or a shared ancestor of the user's home before any approval prompt. ACP now launches a preinstalled `codex-acp` executable directly from an absolute server `PATH` directory, excluding workspace paths, aliases, and intermediate symlink hops from adapter discovery, interpreter checks, and the `PATH` inherited by agent commands. **Migration:** install the tested `@zed-industries/codex-acp@0.16.0` in a trusted location and maintain its version there; NBI does not verify versions found on `PATH` or through an override. `NBI_ACP_AGENT_COMMAND` must point to the installed adapter itself by absolute path, not `npx`, `npm exec`, `pnpm dlx`, `bunx`, or an `env` wrapper. An override preserves the executable's name for trusted shims and retains the full server `PATH`; it is an administrator trust decision covering the executable, its runtime and packages, and their parent directories. Readiness and startup use the same resolver, so relative, missing, malformed, and set-but-empty or whitespace-only commands are consistently blocked. Unset `NBI_ACP_AGENT_COMMAND` to restore default discovery; assigning an empty value does not reset it. The adapter starts in NBI's user directory, workspace sessions retain their explicit root, and the `nbi_workspace_root` MCP tool requires an explicit absolute root through an environment variable instead of falling back to the launch directory. See the [admin guidance](docs/admin-guide.md#gating-the-experimental-acp-agent-378).
 
