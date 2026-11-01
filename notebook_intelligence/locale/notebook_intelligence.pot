@@ -1622,6 +1622,10 @@ msgstr ""
 msgid "Installing…"
 msgstr ""
 
+#: src/components/voice-controls.tsx
+msgid "Interrupt and speak: stops the reply and listens for you"
+msgstr ""
+
 #: src/components/claude-mcp-paste.ts
 msgid "Invalid JSON: %1"
 msgstr ""

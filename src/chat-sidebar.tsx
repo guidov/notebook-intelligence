@@ -4870,6 +4870,7 @@ function SidebarComponent(props: any) {
                     promptOverride: text
                   })
                 }
+                onStopGeneration={() => void handleSubmitStopChatButtonClick()}
               />
               <button
                 type="button"

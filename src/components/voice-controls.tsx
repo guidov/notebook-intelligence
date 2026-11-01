@@ -8,6 +8,7 @@ import { useTrans } from '../i18n';
 import {
   MdFastForward,
   MdMic,
+  MdPause,
   MdRecordVoiceOver,
   MdStop,
   MdVolumeOff,
@@ -77,6 +78,8 @@ export interface IVoiceControlsProps {
   onDictated: (text: string) => void;
   /** Sends a hands-free utterance as a chat turn. */
   onUtterance: (text: string) => void;
+  /** Stops the streaming reply so the user can interject by voice. */
+  onStopGeneration: () => void;
 }
 
 /**
@@ -360,6 +363,14 @@ export function VoiceControls(props: IVoiceControlsProps) {
     }
   };
 
+  const handleInterjectClick = async () => {
+    await silence();
+    // Stopping the turn makes the loop above start listening for what the
+    // user wants to say, once the already-queued speech has fallen silent.
+    propsRef.current.onStopGeneration();
+    setPhase('idle');
+  };
+
   const handleTalkClick = async () => {
     if (talkingRef.current) {
       talkingRef.current = false;
@@ -421,6 +432,9 @@ export function VoiceControls(props: IVoiceControlsProps) {
   const talkLabel = talking
     ? trans.__('End hands-free conversation')
     : trans.__('Start hands-free conversation');
+  const interjectLabel = trans.__(
+    'Interrupt and speak: stops the reply and listens for you'
+  );
   const phaseText: Record<Phase, string> = {
     idle: '',
     dictating: trans.__('Listening…'),
@@ -435,7 +449,7 @@ export function VoiceControls(props: IVoiceControlsProps) {
       <span className="nbi-voice-status" role="status">
         {phaseText[phase]}
       </span>
-      {phase === 'speaking' && (
+      {phase === 'speaking' && !talking && (
         <button
           type="button"
           className="user-input-footer-button"
@@ -485,6 +499,18 @@ export function VoiceControls(props: IVoiceControlsProps) {
           onClick={handleAutoAdvanceClick}
         >
           <MdFastForward aria-hidden="true" />
+        </button>
+      )}
+      {talking && props.requestInProgress && (
+        <button
+          type="button"
+          className="user-input-footer-button nbi-voice-interject"
+          aria-label={interjectLabel}
+          title={interjectLabel}
+          disabled={!status.stt}
+          onClick={() => void handleInterjectClick().catch(fail)}
+        >
+          <MdPause aria-hidden="true" />
         </button>
       )}
       {status.stt && status.tts && (
