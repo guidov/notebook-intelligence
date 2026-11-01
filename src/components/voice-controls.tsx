@@ -8,7 +8,6 @@ import { useTrans } from '../i18n';
 import {
   MdFastForward,
   MdMic,
-  MdPause,
   MdRecordVoiceOver,
   MdStop,
   MdVolumeOff,
@@ -78,7 +77,7 @@ export interface IVoiceControlsProps {
   onDictated: (text: string) => void;
   /** Sends a hands-free utterance as a chat turn. */
   onUtterance: (text: string) => void;
-  /** Stops the streaming reply so the user can interject by voice. */
+  /** Stops the streaming reply while hands-free talk keeps listening. */
   onStopGeneration: () => void;
 }
 
@@ -363,12 +362,10 @@ export function VoiceControls(props: IVoiceControlsProps) {
     }
   };
 
-  const handleInterjectClick = async () => {
-    await silence();
+  const handleStopAgentClick = () => {
     // Stopping the turn makes the loop above start listening for what the
-    // user wants to say, once the already-queued speech has fallen silent.
+    // user wants to say next, once the queued speech has fallen silent.
     propsRef.current.onStopGeneration();
-    setPhase('idle');
   };
 
   const handleTalkClick = async () => {
@@ -432,8 +429,8 @@ export function VoiceControls(props: IVoiceControlsProps) {
   const talkLabel = talking
     ? trans.__('End hands-free conversation')
     : trans.__('Start hands-free conversation');
-  const interjectLabel = trans.__(
-    'Interrupt and speak: stops the reply and listens for you'
+  const stopAgentLabel = trans.__(
+    'Stop the agent: ends this turn and listens for you'
   );
   const phaseText: Record<Phase, string> = {
     idle: '',
@@ -504,13 +501,12 @@ export function VoiceControls(props: IVoiceControlsProps) {
       {talking && props.requestInProgress && (
         <button
           type="button"
-          className="user-input-footer-button nbi-voice-interject"
-          aria-label={interjectLabel}
-          title={interjectLabel}
-          disabled={!status.stt}
-          onClick={() => void handleInterjectClick().catch(fail)}
+          className="user-input-footer-button nbi-voice-stop-agent"
+          aria-label={stopAgentLabel}
+          title={stopAgentLabel}
+          onClick={handleStopAgentClick}
         >
-          <MdPause aria-hidden="true" />
+          <MdStop aria-hidden="true" />
         </button>
       )}
       {status.stt && status.tts && (
