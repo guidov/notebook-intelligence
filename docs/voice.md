@@ -48,6 +48,13 @@ Walkthroughs happen in Code mode. In Discuss, Talk is a spoken conversation that
 
 Ask the agent to add the conversation to the notebook, or use the notebook button at the top of the chat, and a markdown cell with the transcript goes at the end. It holds what you both said, without tool calls, reasoning or the prompts auto-advance sends. Each use adds a new cell, and it covers the chat as it stands in the panel, which a page reload or new chat clears.
 
+Two buttons at the top of the chat clear different things, and neither can be undone:
+
+- **Clear the chat panel** empties the screen. The assistant still remembers the conversation, and a running turn carries on and stays visible, walkthrough included. A later transcript only covers what is still on screen, so save one first if you want it.
+- **Clear the assistant's memory** makes it forget the conversation, and leaves the chat on screen with a line marking the point. It also stops a running turn, speech and any pending auto-advance. It does not touch the notebook, whose cells still reach the model every turn.
+
+Typing `/clear` does both.
+
 ## Silence
 
 Whisper does not return nothing for silence. Given the vocabulary prompt it quotes the prompt back ("the CI test fails on the screen"), with `no_speech_prob` near zero. So each recording goes to Whisper twice, first without the prompt and then with it. The prompted text is used only if the first pass heard much the same; otherwise it counts as silence. The first pass also discards stock phrases Whisper produces for noise, so saying only "thank you" counts as silence too. This adds a second Whisper pass to everything you say.

@@ -806,6 +806,22 @@ msgstr ""
 msgid "Claude wants to enter plan mode to explore and design an implementation approach. In plan mode, Claude will explore the codebase thoroughly, identify existing patterns, design an implementation strategy, and present a plan for your approval. No code changes will be made until you approve the plan."
 msgstr ""
 
+#: src/chat-sidebar.tsx
+msgid "Clear the assistant's memory"
+msgstr ""
+
+#: src/chat-sidebar.tsx
+msgid "Clear the assistant's memory of this conversation. The chat stays on screen."
+msgstr ""
+
+#: src/chat-sidebar.tsx
+msgid "Clear the chat panel"
+msgstr ""
+
+#: src/chat-sidebar.tsx
+msgid "Clear the chat panel. The assistant still remembers the conversation."
+msgstr ""
+
 #: src/components/settings-panel.tsx
 msgid "Click to learn more about security implications"
 msgstr ""
@@ -2790,6 +2806,10 @@ msgstr ""
 
 #: src/components/perf-panel.tsx
 msgid "The SDK attributes %1 to the API against %2 active, so the time is on the far side of the network rather than in NBI."
+msgstr ""
+
+#: src/chat-sidebar.tsx
+msgid "The assistant no longer remembers the conversation above."
 msgstr ""
 
 #: notebook_intelligence/readiness.py

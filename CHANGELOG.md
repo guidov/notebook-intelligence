@@ -19,6 +19,7 @@ For each release we list user-facing changes grouped as **Added**, **Changed**, 
 - **Walkthroughs.** A problem that takes several steps is worked one turn at a time from a Plan cell, explained, written and run in order, so you can ask questions between steps. In Talk mode it moves on by itself after three seconds unless you speak, and a cell waits for its explanation to finish playing before it runs. See [Local voice](docs/voice.md#walkthroughs).
 - **Tool calls no longer pile up in the chat.** A "Calling tool" line and its parameters show only while that call is the latest thing happening, then disappear. Approval prompts and replies are unaffected.
 - **Silence no longer turns into a message.** Whisper quotes its vocabulary prompt back when given only noise, which hands-free sent as if you had said it. Each recording now goes through Whisper with and without the prompt, and counts only if both heard much the same; speech also has to stand out from the room's background level.
+- **Clear the chat panel and the assistant's memory separately.** One button empties the screen while the assistant keeps the conversation; another makes it forget while the chat stays on screen. `/clear` still does both.
 - **Save the conversation into the notebook.** A button in the chat, or asking the agent, adds a transcript as a markdown cell at the end.
 - **Auto-advance can be turned off.** A button in Talk mode makes a walkthrough wait for you after every step.
 

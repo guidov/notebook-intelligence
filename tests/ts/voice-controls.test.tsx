@@ -29,6 +29,7 @@ function respondWith(status: number, body: string): void {
 const renderControls = () =>
   render(
     <VoiceControls
+      forgetCount={0}
       walkthroughsApply
       requestInProgress={false}
       lastReply={null}
@@ -156,6 +157,7 @@ describe('VoiceControls speech during a turn', () => {
     stopped = false
   ) => (
     <VoiceControls
+      forgetCount={0}
       walkthroughsApply
       requestInProgress={requestInProgress}
       lastReply={{ id: 'turn', contents, stopped }}
@@ -216,6 +218,45 @@ describe('VoiceControls speech during a turn', () => {
     expect(spoken).toEqual(['Step one.']);
   });
 
+  it('stops reading out when memory is cleared', async () => {
+    const replies: Array<(body: unknown) => void> = [];
+    const stops: string[] = [];
+    jest
+      .spyOn(ServerConnection, 'makeRequest')
+      .mockImplementation(async url => {
+        const path = String(url);
+        if (path.includes('voice/stop')) {
+          stops.push(path);
+        }
+        const body = path.includes('voice/speak')
+          ? await new Promise(resolve => replies.push(resolve))
+          : { stt: true, tts: true, voice: 'af_sky', unavailable: [] };
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify(body)
+        } as Response;
+      });
+    const first = [text('Reading this.'), notice, text('And this.'), notice];
+    const view = await start(first);
+    await settle();
+    view.rerender(
+      <VoiceControls
+        forgetCount={1}
+        walkthroughsApply
+        requestInProgress={false}
+        lastReply={null}
+        onDictated={jest.fn()}
+        onUtterance={jest.fn()}
+      />
+    );
+    await settle();
+    expect(stops).toHaveLength(1);
+    replies.forEach(reply => reply({ outcome: 'interrupted' }));
+    await settle();
+    expect(replies).toHaveLength(1);
+  });
+
   it('does not speak the rest of a turn the user stopped', async () => {
     const view = await start([text('Partial thou')]);
     view.rerender(controls([text('Partial thou')], false, true));
@@ -270,6 +311,7 @@ describe('VoiceControls hands-free walkthrough', () => {
 
   const controls = (requestInProgress: boolean) => (
     <VoiceControls
+      forgetCount={0}
       walkthroughsApply
       requestInProgress={requestInProgress}
       lastReply={{ id: 'turn', contents: [] }}
@@ -359,6 +401,7 @@ describe('VoiceControls hands-free walkthrough', () => {
   it('is not offered in Discuss, which has no steps', async () => {
     render(
       <VoiceControls
+        forgetCount={0}
         walkthroughsApply={false}
         requestInProgress={true}
         lastReply={null}
@@ -381,6 +424,43 @@ describe('VoiceControls hands-free walkthrough', () => {
       name: 'Start hands-free conversation'
     });
     expect(screen.queryByRole('button', { name: /Auto-advance/ })).toBe(null);
+  });
+
+  it('clearing memory during a pause cancels moving on', async () => {
+    const view = await finishStep(2);
+    expect(status()).toBe('Continuing unless you speak…');
+    view.rerender(
+      <VoiceControls
+        forgetCount={1}
+        walkthroughsApply
+        requestInProgress={false}
+        lastReply={null}
+        onDictated={jest.fn()}
+        onUtterance={onUtterance}
+      />
+    );
+    await settle();
+    expect(status()).toBe('Listening…');
+    act(() => feed?.(silence(10000), 16000));
+    expect(onUtterance).not.toHaveBeenCalled();
+  });
+
+  it('clearing only the panel leaves a pause running', async () => {
+    const view = await finishStep(2);
+    view.rerender(
+      <VoiceControls
+        forgetCount={0}
+        walkthroughsApply
+        requestInProgress={false}
+        lastReply={null}
+        onDictated={jest.fn()}
+        onUtterance={onUtterance}
+      />
+    );
+    await settle();
+    expect(status()).toBe('Continuing unless you speak…');
+    act(() => feed?.(silence(3100), 16000));
+    expect(onUtterance).toHaveBeenCalledWith('Continue with the next step.');
   });
 
   it('waits for the user when no steps remain', async () => {

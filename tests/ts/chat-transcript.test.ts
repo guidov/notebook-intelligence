@@ -3,7 +3,13 @@
 // A streaming turn used to rewrite the transcript from a snapshot taken when
 // it started, so anything that changed on an earlier message in the meantime
 // was reverted by the turn's next delta.
-import { upsertMessageById } from '../../src/chat-transcript';
+import {
+  transcriptAsMarkdown,
+  upsertMessageById,
+  withoutFinishedMessages
+} from '../../src/chat-transcript';
+import { ResponseStreamDataType } from '../../src/tokens';
+import { CONTINUE_PROMPT } from '../../src/voice';
 
 interface ITestMessage {
   id: string;
@@ -189,11 +195,6 @@ describe('upsertMessageById ordering', () => {
     expect(messages[0].contents).toEqual(['partial, extended']);
   });
 });
-// Copyright (c) Mehmet Bektas <mbektasgh@outlook.com>
-
-import { transcriptAsMarkdown } from '../../src/chat-transcript';
-import { ResponseStreamDataType } from '../../src/tokens';
-import { CONTINUE_PROMPT } from '../../src/voice';
 
 const date = new Date(2026, 9, 31, 10, 4, 48);
 const text = (content: string) => ({
@@ -204,6 +205,20 @@ const message = (from: string, ...contents: ReturnType<typeof text>[]) => ({
   from,
   date,
   contents
+});
+
+describe('withoutFinishedMessages', () => {
+  const messages = [{ id: 'old' }, { id: 'user' }, { id: 'reply' }];
+
+  it('removes everything when nothing is running', () => {
+    expect(withoutFinishedMessages(messages, new Set())).toEqual([]);
+  });
+
+  it('keeps a running turn so it can finish', () => {
+    expect(
+      withoutFinishedMessages(messages, new Set(['user', 'reply']))
+    ).toEqual([{ id: 'user' }, { id: 'reply' }]);
+  });
 });
 
 describe('transcriptAsMarkdown', () => {
@@ -241,6 +256,13 @@ describe('transcriptAsMarkdown', () => {
       message('copilot', text('Running it.'), notice, text('It worked.'))
     ]);
     expect(markdown).toContain('Running it.\n\nIt worked.');
+  });
+
+  it('leaves out on-screen notices', () => {
+    const markdown = transcriptAsMarkdown([
+      message('notice', text('The assistant no longer remembers.'))
+    ]);
+    expect(markdown).not.toContain('no longer remembers');
   });
 
   it('leaves out the prompts auto-advance sends', () => {

@@ -55,11 +55,13 @@ import copySvgstr from '../style/icons/copy.svg';
 import copilotSvgstr from '../style/icons/copilot.svg';
 import copilotWarningSvgstr from '../style/icons/copilot-warning.svg';
 import {
+  VscClearAll,
   VscNotebook,
   VscSend,
   VscStopCircle,
   VscEye,
   VscEyeClosed,
+  MdPsychology,
   VscAdd,
   VscClose,
   VscHistory,
@@ -108,7 +110,8 @@ import { recordStoppedTurn } from './chat-stopped-turn';
 import {
   setChatTranscriptSource,
   transcriptAsMarkdown,
-  upsertMessageById
+  upsertMessageById,
+  withoutFinishedMessages
 } from './chat-transcript';
 import {
   getLanguageCode,
@@ -1332,6 +1335,7 @@ function getActiveChatModel(): { provider: string; model: string } {
 function SidebarComponent(props: any) {
   const trans = useTrans();
   const [chatMessages, setChatMessages] = useState<IChatMessage[]>([]);
+  const [forgetCount, setForgetCount] = useState(0);
   const chatMessagesRef = useRef(chatMessages);
   chatMessagesRef.current = chatMessages;
   const [prompt, setPrompt] = useState<string>('');
@@ -3509,6 +3513,28 @@ function SidebarComponent(props: any) {
     setCopilotRequestInProgress(false);
   };
 
+  const clearChatPanel = () => {
+    const running = new Set(inFlightMessageIds.current);
+    running.add(inFlightResponseId.current);
+    setChatMessages(prev => withoutFinishedMessages(prev, running));
+  };
+
+  const clearAgentMemory = () => {
+    if (inFlightMessageIds.current.size > 0) {
+      void handleUserInputCancel();
+    }
+    resetChatId();
+    NBIAPI.sendWebSocketMessage(
+      UUID.uuid4(),
+      RequestDataType.ClearChatHistory,
+      { chatId }
+    );
+    setForgetCount(count => count + 1);
+    addSystemNotice(
+      trans.__('The assistant no longer remembers the conversation above.')
+    );
+  };
+
   const handleFeedback = useCallback(
     (messageId: string, sentiment: 'positive' | 'negative') => {
       setChatMessages(prev =>
@@ -4214,6 +4240,7 @@ function SidebarComponent(props: any) {
     }
     inFlightResponseId.current = '';
     setCopilotRequestInProgress(false);
+    setForgetCount(count => count + 1);
     setChatMessages([]);
     setPrompt('');
     setSelectedContextFiles([]);
@@ -4318,44 +4345,68 @@ function SidebarComponent(props: any) {
       {tourVisible && <TourOverlay onClose={() => setTourVisible(false)} />}
       <div className="sidebar-header">
         <div className="sidebar-title">Notebook Intelligence</div>
-        {(NBIAPI.config.isInClaudeCodeMode || NBIAPI.config.isInAcpMode) && (
-          <>
-            <button
-              type="button"
-              className="user-input-footer-button"
-              data-tour-id={TOUR_ANCHOR.newChat}
-              onClick={() => startNewChatSession()}
-              title={
-                NBIAPI.config.isInClaudeCodeMode
-                  ? trans.__(
-                      'Start a new chat session (restarts the Claude client)'
-                    )
-                  : trans.__(
-                      'Start a new chat session (starts a fresh agent session)'
-                    )
-              }
-              aria-label={trans.__('Start a new chat session')}
-            >
-              <VscAdd />
-            </button>
-            <button
-              type="button"
-              className="user-input-footer-button"
-              data-tour-id={TOUR_ANCHOR.claudeHistory}
-              onClick={() =>
-                NBIAPI.config.isInClaudeCodeMode
-                  ? setShowClaudeSessionPicker(true)
-                  : setShowAcpSessionPicker(true)
-              }
-              aria-label={trans.__('Resume a previous session')}
-              title={trans.__(
-                'Resume a session you started earlier in this workspace'
-              )}
-            >
-              <VscHistory />
-            </button>
-          </>
+        {NBIAPI.config.isInClaudeCodeMode || NBIAPI.config.isInAcpMode ? (
+          <button
+            type="button"
+            className="user-input-footer-button"
+            data-tour-id={TOUR_ANCHOR.newChat}
+            onClick={() => startNewChatSession()}
+            title={
+              NBIAPI.config.isInClaudeCodeMode
+                ? trans.__(
+                    'Start a new chat session (restarts the Claude client)'
+                  )
+                : trans.__(
+                    'Start a new chat session (starts a fresh agent session)'
+                  )
+            }
+            aria-label={trans.__('Start a new chat session')}
+          >
+            <VscAdd />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="user-input-footer-button"
+            onClick={clearAgentMemory}
+            title={trans.__(
+              "Clear the assistant's memory of this conversation. The chat stays on screen."
+            )}
+            aria-label={trans.__("Clear the assistant's memory")}
+          >
+            <MdPsychology aria-hidden="true" />
+          </button>
         )}
+        {(NBIAPI.config.isInClaudeCodeMode || NBIAPI.config.isInAcpMode) && (
+          <button
+            type="button"
+            className="user-input-footer-button"
+            data-tour-id={TOUR_ANCHOR.claudeHistory}
+            onClick={() =>
+              NBIAPI.config.isInClaudeCodeMode
+                ? setShowClaudeSessionPicker(true)
+                : setShowAcpSessionPicker(true)
+            }
+            aria-label={trans.__('Resume a previous session')}
+            title={trans.__(
+              'Resume a session you started earlier in this workspace'
+            )}
+          >
+            <VscHistory />
+          </button>
+        )}
+        <button
+          type="button"
+          className="user-input-footer-button"
+          disabled={chatMessages.length === 0}
+          onClick={clearChatPanel}
+          title={trans.__(
+            'Clear the chat panel. The assistant still remembers the conversation.'
+          )}
+          aria-label={trans.__('Clear the chat panel')}
+        >
+          <VscClearAll aria-hidden="true" />
+        </button>
         <button
           type="button"
           className="user-input-footer-button"
@@ -4791,6 +4842,7 @@ function SidebarComponent(props: any) {
             </div>
             <div className="user-input-footer-actions">
               <VoiceControls
+                forgetCount={forgetCount}
                 walkthroughsApply={chatMode !== 'ask'}
                 requestInProgress={copilotRequestInProgress}
                 lastReply={

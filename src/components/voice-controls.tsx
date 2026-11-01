@@ -61,6 +61,8 @@ function saveToggle(key: string, value: boolean): void {
 }
 
 export interface IVoiceControlsProps {
+  /** Goes up when the assistant's memory is cleared, by itself or with the chat. */
+  forgetCount: number;
   /** False in Discuss, which takes no steps for auto-advance to move through. */
   walkthroughsApply: boolean;
   /** True while a chat turn is streaming. */
@@ -101,6 +103,7 @@ export function VoiceControls(props: IVoiceControlsProps) {
   const recorderRef = useRef<MicRecorder | null>(null);
   const wasInProgressRef = useRef(props.requestInProgress);
   const spokenReplyRef = useRef({ id: '', count: 0 });
+  const forgetCountRef = useRef(props.forgetCount);
   const propsRef = useRef(props);
   propsRef.current = props;
 
@@ -240,6 +243,21 @@ export function VoiceControls(props: IVoiceControlsProps) {
     const reply = props.lastReply;
     const turnEnded = wasInProgressRef.current && !props.requestInProgress;
     wasInProgressRef.current = props.requestInProgress;
+    const forgot = props.forgetCount !== forgetCountRef.current;
+    forgetCountRef.current = props.forgetCount;
+
+    // A forgotten conversation has nothing left to read out or move on from.
+    // Talk mode keeps listening, for what the user wants to start next.
+    if (forgot) {
+      takeWalkthroughStep();
+      queue.mute();
+      if (queue.speaking) {
+        void stopSpeaking();
+      }
+      if (phaseRef.current === 'pausing') {
+        setPhase('listening');
+      }
+    }
 
     if (reply && reply.id !== spokenReplyRef.current.id) {
       spokenReplyRef.current = { id: reply.id, count: 0 };
@@ -269,7 +287,7 @@ export function VoiceControls(props: IVoiceControlsProps) {
         said.length
       );
     }
-    const stepsRemaining = turnEnded ? takeWalkthroughStep() : null;
+    const stepsRemaining = turnEnded && !forgot ? takeWalkthroughStep() : null;
     if (turnEnded && talkingRef.current) {
       void queue.drained().then(async () => {
         if (talkingRef.current && phaseRef.current === 'idle') {
@@ -283,7 +301,7 @@ export function VoiceControls(props: IVoiceControlsProps) {
         }
       });
     }
-  }, [props.requestInProgress, props.lastReply]);
+  }, [props.requestInProgress, props.lastReply, props.forgetCount]);
 
   // Silence the speakers and release the microphone when the sidebar goes away.
   useEffect(

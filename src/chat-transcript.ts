@@ -42,6 +42,14 @@ export function upsertMessageById<T extends { id: string }>(
   return next;
 }
 
+/** What clearing the panel leaves: the turn still running, so it can finish. */
+export function withoutFinishedMessages<T extends { id: string }>(
+  messages: ReadonlyArray<T>,
+  runningIds: ReadonlySet<string>
+): T[] {
+  return messages.filter(message => runningIds.has(message.id));
+}
+
 export interface ITranscriptMessage {
   from: string;
   date: Date;
@@ -63,7 +71,7 @@ export function transcriptAsMarkdown(
       .map(segment => segment.trim())
       .filter(segment => segment)
       .join('\n\n');
-    if (!text || text === CONTINUE_PROMPT) {
+    if (!text || text === CONTINUE_PROMPT || message.from === 'notice') {
       continue;
     }
     const speaker =

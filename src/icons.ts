@@ -38,6 +38,7 @@ export const VscChecklist = asIcon(Vsc.VscChecklist);
 export const VscChevronDown = asIcon(Vsc.VscChevronDown);
 export const VscChevronRight = asIcon(Vsc.VscChevronRight);
 export const VscChevronUp = asIcon(Vsc.VscChevronUp);
+export const VscClearAll = asIcon(Vsc.VscClearAll);
 export const VscClose = asIcon(Vsc.VscClose);
 export const VscCloudUpload = asIcon(Vsc.VscCloudUpload);
 export const VscCopy = asIcon(Vsc.VscCopy);
@@ -76,6 +77,7 @@ export const MdMic = asIcon(Md.MdMic);
 export const MdOutlineCheckBoxOutlineBlank = asIcon(
   Md.MdOutlineCheckBoxOutlineBlank
 );
+export const MdPsychology = asIcon(Md.MdPsychology);
 export const MdRecordVoiceOver = asIcon(Md.MdRecordVoiceOver);
 export const MdStop = asIcon(Md.MdStop);
 export const MdVolumeOff = asIcon(Md.MdVolumeOff);
