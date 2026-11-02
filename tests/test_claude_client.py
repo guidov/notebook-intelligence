@@ -17,6 +17,8 @@ import time
 from queue import Queue
 from unittest.mock import AsyncMock, MagicMock, Mock
 
+import pytest
+
 import notebook_intelligence.claude as claude_module
 from notebook_intelligence import i18n
 from notebook_intelligence.api import ChatResponse, MarkdownData
@@ -1588,3 +1590,23 @@ class TestAgenticPathIgnoresInlineChatModel:
             "tools": [],
         }) is None
 
+
+
+class TestConnectOnlyInClaudeMode:
+    """The participant is built at startup in every mode, and connecting spawns
+    the CLI and its MCP servers, so a server using another mode must not connect.
+    """
+
+    @pytest.mark.parametrize(
+        "settings, expected",
+        [({"enabled": True}, 1), ({"enabled": False}, 0), ({}, 0)],
+    )
+    def test_init_connects_only_when_enabled(self, monkeypatch, settings, expected):
+        connect = Mock()
+        monkeypatch.setattr(ClaudeCodeClient, "connect_in_background", connect)
+        host = MagicMock()
+        host.nbi_config.claude_settings = settings
+
+        ClaudeCodeClient(host, MagicMock())
+
+        assert connect.call_count == expected

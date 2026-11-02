@@ -1469,11 +1469,16 @@ class ClaudeCodeClient():
         self._continue_conversation: bool | None = None
         # One-shot, cleared after _create_client applies it.
         self._resume_session_id: str | None = None
+        # The participant exists whichever mode is active, and connecting spawns
+        # the CLI and its MCP servers, so only do that in Claude mode. Enabling
+        # the mode later connects through update_client.
+        #
         # Connect on a background thread so JupyterLab's startup path isn't
         # blocked by the synchronous SDK handshake (#163). Callers that need
         # to wait for readiness (e.g. _ensure_connected from a chat request)
         # still call connect() directly and get the blocking behavior.
-        self.connect_in_background()
+        if host.nbi_config.claude_settings.get('enabled', False):
+            self.connect_in_background()
 
     @property
     def client_options(self) -> ClaudeAgentOptions:
