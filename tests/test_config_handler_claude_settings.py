@@ -370,3 +370,24 @@ class TestFigureAccessSetting:
         assert _on_disk(config)["figure_access"] == "sometimes"
         config.load()
         assert config.figure_access == "ask"
+
+
+class TestChatDisplaySettings:
+    @pytest.mark.parametrize("key", ["thinking_display", "tool_calls_display"])
+    def test_the_choice_is_saved_and_read_back(self, config, key):
+        _post(config, {key: "closed"})
+
+        config.load()
+        assert _on_disk(config)[key] == "closed"
+        assert getattr(config, key) == "closed"
+
+    @pytest.mark.parametrize("key", ["thinking_display", "tool_calls_display"])
+    @pytest.mark.parametrize("stored", ["sometimes", "", None, True, 3])
+    def test_a_value_that_is_not_a_choice_reads_as_auto(self, config, key, stored):
+        _post(config, {key: stored})
+
+        config.load()
+        assert getattr(config, key) == "auto"
+
+    def test_unset_reads_as_auto(self, config):
+        assert config.thinking_display == "auto" and config.tool_calls_display == "auto"

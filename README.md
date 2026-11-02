@@ -13,6 +13,7 @@ NBI is free and open-source. Connect it to a free or paid LLM provider of your c
   - [Claude mode](#claude-mode)
   - [Discuss and Code modes](#discuss-and-code-modes)
   - [Agy mode](#agy-mode)
+  - [Thinking and tool calls in the chat](#thinking-and-tool-calls-in-the-chat)
   - [Looking at figures](#looking-at-figures)
   - [ACP agent mode](#acp-agent-mode)
   - [Chatbook](#chatbook)
@@ -176,6 +177,10 @@ The agent can work in the open notebook through the Jupyter tools (create notebo
 **Agy runs every tool without asking for approval**, including shell commands and file edits, and content it reads can try to steer what it runs. There is no read-only or plan option. **Run in a sandbox**, on by default, restricts its terminal commands. **Model** and **Thinking level** are dropdowns filled by asking `agy` what it offers, which takes a few seconds; **Refresh** asks again. A saved model that `agy` no longer lists stays selected and is shown as typed, and one that `agy` rejects stops the session from starting.
 
 The `agy` binary is found on the JupyterLab server's `PATH`, or through `NBI_AGY_CLI_PATH`. Past Agy sessions are listed by the chat header's history button.
+
+### Thinking and tool calls in the chat
+
+By default a thinking block is open while the model thinks, so you can watch it, and closes when it finishes. A run of more than three tool calls starts closed, and a group opens by itself when one of its calls failed. **General → Thinking and tool calls** changes either: **Always open**, or **Always closed**. A closed block still shows its title, the time spent thinking or the number of tool calls, and you can open it by hand; that choice holds for the block. The setting for thinking does not apply to the output of a terminal command.
 
 ### Looking at figures
 

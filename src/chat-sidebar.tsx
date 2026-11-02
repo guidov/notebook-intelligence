@@ -99,6 +99,7 @@ import {
   nextPermissionModeOnNotification,
   PermissionModeSelect
 } from './components/permission-mode-select';
+import { ReasoningBlock } from './components/reasoning-block';
 import { ToolCallGroup } from './components/tool-call-group';
 import { upsertToolCallContent } from './tool-call-stream';
 import { TourOverlay } from './tour/tour-overlay';
@@ -930,35 +931,25 @@ function ChatResponse(props: any) {
                 <>
                   {item.reasoningContent &&
                     typeof item.reasoningContent === 'string' && (
-                      <div
-                        className={`expandable-content ${!item.reasoningFinished ? 'expanded' : ''}`}
+                      <ReasoningBlock
+                        // Command output is not the model's thinking, so the
+                        // setting for thinking leaves it alone.
+                        display={
+                          item.reasoningTag === '<terminal-output>'
+                            ? 'auto'
+                            : NBIAPI.config.thinkingDisplay
+                        }
+                        finished={item.reasoningFinished === true}
+                        title={getReasoningTitle(item)}
                       >
-                        <button
-                          type="button"
-                          className="expandable-content-title"
-                          onClick={(event: any) => onExpandCollapseClick(event)}
-                          aria-expanded={!item.reasoningFinished}
+                        <MarkdownRenderer
+                          key={`reasoning-${index}`}
+                          getApp={props.getApp}
+                          getActiveDocumentInfo={props.getActiveDocumentInfo}
                         >
-                          <VscTriangleRight
-                            className="collapsed-icon"
-                            aria-hidden="true"
-                          />
-                          <VscTriangleDown
-                            className="expanded-icon"
-                            aria-hidden="true"
-                          />{' '}
-                          {getReasoningTitle(item)}
-                        </button>
-                        <div className="expandable-content-text">
-                          <MarkdownRenderer
-                            key={`reasoning-${index}`}
-                            getApp={props.getApp}
-                            getActiveDocumentInfo={props.getActiveDocumentInfo}
-                          >
-                            {item.reasoningContent}
-                          </MarkdownRenderer>
-                        </div>
-                      </div>
+                          {item.reasoningContent}
+                        </MarkdownRenderer>
+                      </ReasoningBlock>
                     )}
                   <MarkdownRenderer
                     key={`key-${index}`}
@@ -1071,6 +1062,7 @@ function ChatResponse(props: any) {
                 <ToolCallGroup
                   key={item.id}
                   toolCalls={item.content.toolCalls}
+                  display={NBIAPI.config.toolCallsDisplay}
                 />
               );
             case ResponseStreamDataType.Confirmation:

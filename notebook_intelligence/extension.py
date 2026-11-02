@@ -920,6 +920,8 @@ class GetCapabilitiesHandler(APIHandler):
                 nbi_config.claude_settings, self.string_overrides
             ),
             "figure_access": nbi_config.figure_access,
+            "thinking_display": nbi_config.thinking_display,
+            "tool_calls_display": nbi_config.tool_calls_display,
             "agy_settings": nbi_config.agy_settings,
             "agy_cli_available": resolve_agy_cli_path() is not None,
             "acp_settings": _scrub_credentials_for_wire(
@@ -1213,6 +1215,8 @@ class ConfigHandler(APIHandler):
             "acp_settings",
             "agy_settings",
             "figure_access",
+            "thinking_display",
+            "tool_calls_display",
             "perf_diagnostics",
             "enable_explain_error",
             "enable_output_followup",

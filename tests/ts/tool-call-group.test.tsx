@@ -105,3 +105,56 @@ describe('ToolCallGroup', () => {
     expect(screen.getByText('3 tool calls (1 failed)')).toBeInTheDocument();
   });
 });
+
+describe('ToolCallGroup display setting', () => {
+  const shown = (container: HTMLElement) =>
+    container.querySelectorAll('.nbi-tool-call').length;
+
+  it('"open" shows even a large settled group', () => {
+    const { container } = render(
+      <ToolCallGroup toolCalls={calls(6)} display="open" />
+    );
+    expect(shown(container)).toBe(6);
+  });
+
+  it('"closed" hides even a small group, which the user can still open', () => {
+    const { container } = render(
+      <ToolCallGroup toolCalls={calls(2)} display="closed" />
+    );
+    expect(shown(container)).toBe(0);
+    expect(screen.getByText('2 tool calls')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button'));
+    expect(shown(container)).toBe(2);
+  });
+
+  it('"closed" still opens for a failed call, which is not something to hide', () => {
+    const toolCalls = [
+      ...calls(2),
+      { ...calls(1)[0], id: 'bad', status: 'failed' }
+    ];
+    const { container } = render(
+      <ToolCallGroup toolCalls={toolCalls} display="closed" />
+    );
+    expect(shown(container)).toBe(3);
+  });
+
+  it('a choice made by hand survives a change of setting', () => {
+    const { container, rerender } = render(
+      <ToolCallGroup toolCalls={calls(2)} display="open" />
+    );
+    fireEvent.click(screen.getByRole('button'));
+    expect(shown(container)).toBe(0);
+
+    rerender(<ToolCallGroup toolCalls={calls(2)} display="open" />);
+    expect(shown(container)).toBe(0);
+  });
+
+  it('keeps the button state in step with what is shown', () => {
+    render(<ToolCallGroup toolCalls={calls(2)} display="closed" />);
+    const button = screen.getByRole('button');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+  });
+});

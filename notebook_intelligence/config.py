@@ -30,6 +30,8 @@ from notebook_intelligence.chatbook_kernel.execution import (
 log = logging.getLogger(__name__)
 
 FIGURE_ACCESS_LEVELS = ("ask", "always", "never")
+# How the chat shows a collapsible block: as the app decides, or always one way.
+CHAT_DISPLAY_CHOICES = ("auto", "open", "closed")
 
 
 class NBIConfig:
@@ -190,6 +192,18 @@ class NBIConfig:
             resolved, self._string_overrides, CLAUDE_SETTINGS_OVERRIDES
         )
         return clamp_inline_chat_model(resolved, self._string_overrides)
+
+    @property
+    def thinking_display(self) -> str:
+        """Whether the chat shows a thinking block open, closed, or decides by progress."""
+        value = self.get('thinking_display', 'auto')
+        return value if value in CHAT_DISPLAY_CHOICES else 'auto'
+
+    @property
+    def tool_calls_display(self) -> str:
+        """Whether the chat shows a group of tool calls open, closed, or decides by its size."""
+        value = self.get('tool_calls_display', 'auto')
+        return value if value in CHAT_DISPLAY_CHOICES else 'auto'
 
     @property
     def figure_access(self) -> str:

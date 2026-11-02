@@ -12,6 +12,7 @@ import {
   ClaudeModelType,
   ClaudeToolType,
   ICellOutputFeatureFlag,
+  ChatDisplay,
   FigureAccess,
   IAgyChoice,
   IClaudeModelInfo,
@@ -34,6 +35,7 @@ import {
 import { SettingsPanelComponentSkills } from './skills-panel';
 import { SettingsPanelComponentClaudeMCP } from './claude-mcp-panel';
 import { ModelSetups } from './models-panel';
+import { GROUP_COLLAPSE_THRESHOLD } from './tool-call-group';
 import { SettingsPanelComponentPlugins } from './plugins-panel';
 import { SettingsPanelComponentPerf } from './perf-panel';
 import { writeTextToClipboard } from '../utils';
@@ -991,6 +993,96 @@ function SettingsPanelComponentNativeModels(props: any) {
   );
 }
 
+type ChatDisplayKey = 'thinking_display' | 'tool_calls_display';
+
+function ChatDisplaySelect(props: {
+  id: string;
+  label: string;
+  configKey: ChatDisplayKey;
+  initial: ChatDisplay;
+  choices: { value: ChatDisplay; label: string }[];
+}) {
+  const [value, setValue] = useState<ChatDisplay>(props.initial);
+  return (
+    <div className="model-config-section-column">
+      <label htmlFor={props.id}>{props.label}</label>
+      <select
+        id={props.id}
+        className="jp-mod-styled"
+        aria-describedby="chat-display-description"
+        value={value}
+        onChange={event => {
+          const next = event.target.value as ChatDisplay;
+          setValue(next);
+          NBIAPI.setConfig({ [props.configKey]: next });
+        }}
+      >
+        {props.choices.map(choice => (
+          <option key={choice.value} value={choice.value}>
+            {choice.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+// How the chat shows a model's thinking and its tool calls. A closed block
+// still shows its title (the elapsed time, or the call count) so progress can
+// be seen without reading it.
+export function ChatDisplaySettings() {
+  const trans = useTrans();
+  return (
+    <div className="model-config-section">
+      <div className="model-config-section-header">
+        {trans._p('settings section', 'Thinking and tool calls')}
+      </div>
+      <div className="model-config-section-body">
+        <div className="model-config-section-row">
+          <span id="chat-display-description">
+            {trans.__(
+              'A closed block still shows its title, with the time spent thinking or the number of tool calls, and you can open it by hand. A group of tool calls opens by itself when one of them failed.'
+            )}
+          </span>
+        </div>
+        <div className="model-config-section-row">
+          <ChatDisplaySelect
+            id="thinking-display-select"
+            label={trans.__('Thinking blocks')}
+            configKey="thinking_display"
+            initial={NBIAPI.config.thinkingDisplay}
+            choices={[
+              {
+                value: 'auto',
+                label: trans.__('Open while thinking, then close')
+              },
+              { value: 'open', label: trans.__('Always open') },
+              { value: 'closed', label: trans.__('Always closed') }
+            ]}
+          />
+          <ChatDisplaySelect
+            id="tool-calls-display-select"
+            label={trans.__('Tool calls')}
+            configKey="tool_calls_display"
+            initial={NBIAPI.config.toolCallsDisplay}
+            choices={[
+              {
+                value: 'auto',
+                label: trans.__(
+                  'Open when there are %1 or fewer',
+                  GROUP_COLLAPSE_THRESHOLD
+                )
+              },
+              { value: 'open', label: trans.__('Always open') },
+              { value: 'closed', label: trans.__('Always closed') }
+            ]}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const FIGURE_ACCESS_CHOICES: {
   value: FigureAccess;
   label: (trans: TranslationBundle) => string;
@@ -1200,6 +1292,8 @@ function SettingsPanelComponentGeneral(props: any) {
             </div>
           </div>
         </div>
+
+        <ChatDisplaySettings />
 
         <FigureAccessSetting />
 

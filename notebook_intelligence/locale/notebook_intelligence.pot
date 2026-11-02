@@ -292,6 +292,10 @@ msgstr ""
 msgid "1m %1, 5m %2, 15m %3"
 msgstr ""
 
+#: src/components/settings-panel.tsx
+msgid "A closed block still shows its title, with the time spent thinking or the number of tool calls, and you can open it by hand. A group of tool calls opens by itself when one of them failed."
+msgstr ""
+
 #: notebook_intelligence/extension.py
 msgid "A duplicate submission with this message ID was ignored; the original request is still running."
 msgstr ""
@@ -481,7 +485,15 @@ msgid "Always allow"
 msgstr ""
 
 #: src/components/settings-panel.tsx
+msgid "Always closed"
+msgstr ""
+
+#: src/components/settings-panel.tsx
 msgid "Always confirm"
+msgstr ""
+
+#: src/components/settings-panel.tsx
+msgid "Always open"
 msgstr ""
 
 #: src/components/models-panel.tsx
@@ -2162,6 +2174,14 @@ msgstr ""
 msgid "Open the NBI sidebar and move focus to the prompt textarea"
 msgstr ""
 
+#: src/components/settings-panel.tsx
+msgid "Open when there are %1 or fewer"
+msgstr ""
+
+#: src/components/settings-panel.tsx
+msgid "Open while thinking, then close"
+msgstr ""
+
 #: notebook_intelligence/base_chat_participant.py
 msgid "Opened the settings dialog"
 msgstr ""
@@ -3037,6 +3057,10 @@ msgid "Thinking (%1 s)"
 msgstr ""
 
 #: src/components/settings-panel.tsx
+msgid "Thinking blocks"
+msgstr ""
+
+#: src/components/settings-panel.tsx
 msgid "Thinking level"
 msgstr ""
 
@@ -3102,6 +3126,10 @@ msgstr ""
 
 #: notebook_intelligence/acp_agent.py
 msgid "Tool call"
+msgstr ""
+
+#: src/components/settings-panel.tsx
+msgid "Tool calls"
 msgstr ""
 
 #: src/components/settings-panel.tsx
@@ -4354,6 +4382,11 @@ msgstr ""
 #: src/components/settings-panel.tsx
 msgctxt "settings section"
 msgid "Language"
+msgstr ""
+
+#: src/components/settings-panel.tsx
+msgctxt "settings section"
+msgid "Thinking and tool calls"
 msgstr ""
 
 #: src/chatbook-toolbar.ts src/components/settings-panel.tsx

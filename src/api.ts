@@ -356,6 +356,10 @@ export interface IModelProfile {
 
 export type FigureAccess = 'ask' | 'always' | 'never';
 
+// How a collapsible block in the chat starts: decided by the app (by progress
+// or size), or always open, or always closed.
+export type ChatDisplay = 'auto' | 'open' | 'closed';
+
 export interface IAgySettings {
   enabled?: boolean;
   model?: string;
@@ -491,6 +495,14 @@ export class NBIConfig {
 
   get agySettings(): IAgySettings {
     return this.capabilities.agy_settings ?? {};
+  }
+
+  get thinkingDisplay(): ChatDisplay {
+    return this.capabilities.thinking_display ?? 'auto';
+  }
+
+  get toolCallsDisplay(): ChatDisplay {
+    return this.capabilities.tool_calls_display ?? 'auto';
   }
 
   // Whether an agent may look at the figures a cell plotted.
