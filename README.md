@@ -13,6 +13,7 @@ NBI is free and open-source. Connect it to a free or paid LLM provider of your c
   - [Claude mode](#claude-mode)
   - [Discuss and Code modes](#discuss-and-code-modes)
   - [Agy mode](#agy-mode)
+  - [Looking at figures](#looking-at-figures)
   - [ACP agent mode](#acp-agent-mode)
   - [Chatbook](#chatbook)
   - [Code generation with inline chat](#code-generation-with-inline-chat)
@@ -175,6 +176,14 @@ The agent can work in the open notebook through the Jupyter tools (create notebo
 **Agy runs every tool without asking for approval**, including shell commands and file edits, and content it reads can try to steer what it runs. There is no read-only or plan option. **Run in a sandbox**, on by default, restricts its terminal commands. **Model** and **Thinking level** are dropdowns filled by asking `agy` what it offers, which takes a few seconds; **Refresh** asks again. A saved model that `agy` no longer lists stays selected and is shown as typed, and one that `agy` rejects stops the session from starting.
 
 The `agy` binary is found on the JupyterLab server's `PATH`, or through `NBI_AGY_CLI_PATH`. Past Agy sessions are listed by the chat header's history button.
+
+### Looking at figures
+
+In Claude mode and Agy mode the agent can look at the figures a notebook cell plotted, to check a chart or read a value from it. The notebook outline it starts each turn with marks the cells that drew figures, and the `view-cell-figures` tool shows it up to four of them at once, or one by `figure_index`. It reads PNG and JPEG outputs such as matplotlib's; SVG-only outputs are counted but not shown.
+
+**The image is sent to the model provider**, so the setting is yours. Under **General → Figures**, **Ask each time** (the default) shows an Allow / Don't allow card in the chat before anything leaves the machine, **Always allow** skips the card, and **Never** refuses and tells the agent how to ask you to turn it on. The agent is told to carry on from the data and text output when you decline.
+
+Notebook figures reach the model through the Jupyter tools, so this is not available to the native chat path.
 
 ### ACP agent mode
 

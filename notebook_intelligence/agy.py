@@ -38,10 +38,15 @@ log = logging.getLogger(__name__)
 
 AGY_CHAT_PARTICIPANT_ID = "agy-agent"
 
+# Gemini's four-point star in its blue-to-pink gradient, drawn as an <img> in the
+# chat, so the colours are fixed rather than inherited.
 _AGY_ICON_SVG = (
-    '<svg xmlns="http://www.w3.org/2000/svg" fill="#7c6cf2" viewBox="0 0 24 24" '
-    'width="24" height="24"><path d="M12 1.5l2.6 7.9 7.9 2.6-7.9 2.6L12 22.5l-2.6-7.9'
-    '-7.9-2.6 7.9-2.6z"/></svg>'
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">'
+    '<defs><linearGradient id="g" x1="0" y1="24" x2="24" y2="0" gradientUnits="userSpaceOnUse">'
+    '<stop offset="0" stop-color="#4285f4"/><stop offset="0.5" stop-color="#9b72cb"/>'
+    '<stop offset="1" stop-color="#d96570"/></linearGradient></defs>'
+    '<path fill="url(#g)" d="M12 0C12 6.6 17.4 12 24 12 17.4 12 12 17.4 12 24 12 17.4 6.6 12 0 12 '
+    '6.6 12 12 6.6 12 0Z"/></svg>'
 )
 
 AGY_AGENT_SPEC = AcpAgentSpec(
@@ -174,6 +179,12 @@ class AgyClient(AcpAgentClient):
 
 class AgyChatParticipant(AcpAgentChatParticipant):
     """The chat participant for Agy mode."""
+
+    @property
+    def name(self) -> str:
+        # What the chat shows beside each reply. The tool is called Agy; what
+        # answers is Gemini.
+        return "Gemini"
 
     @property
     def id(self) -> str:

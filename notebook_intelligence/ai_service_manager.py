@@ -739,6 +739,8 @@ class AIServiceManager(Host):
             prompt_parts = PromptParts(input=request.prompt, participant=CLAUDE_CODE_CHAT_PARTICIPANT_ID)
         elif is_acp_mode:
             prompt_parts = PromptParts(input=request.prompt, participant=self._ensure_acp_participant().id)
+        elif self.is_agy_mode:
+            prompt_parts = PromptParts(input=request.prompt, participant=self._ensure_agy_participant().id)
         else:
             prompt_parts = AIServiceManager.parse_prompt(request.prompt)
 

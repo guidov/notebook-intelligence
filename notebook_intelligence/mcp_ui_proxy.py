@@ -162,6 +162,17 @@ async def list_tools() -> list[types.Tool]:
     return tools
 
 
+def _content_block(item: object) -> types.TextContent | types.ImageContent | None:
+    """One result item as MCP content: text, or an image the agent shows its model."""
+    if not isinstance(item, dict):
+        return None
+    if item.get("type") == "text":
+        return types.TextContent(type="text", text=str(item.get("text", "")))
+    if item.get("type") == "image":
+        return types.ImageContent(type="image", data=item["data"], mimeType=item["mimeType"])
+    return None
+
+
 @server.call_tool()
 async def call_tool(name: str, arguments: dict) -> types.CallToolResult:
     _log(f"tool call: {name}")
@@ -175,12 +186,12 @@ async def call_tool(name: str, arguments: dict) -> types.CallToolResult:
             content=[types.TextContent(type="text", text=f"Tool bridge error: {exc}")],
             isError=True,
         )
-    content = [
-        types.TextContent(type="text", text=str(c.get("text", "")))
-        for c in (result.get("content") or [])
-        if isinstance(c, dict) and c.get("type") == "text"
-    ] or [types.TextContent(type="text", text="")]
-    return types.CallToolResult(content=content, isError=bool(result.get("is_error")))
+    blocks = (_content_block(item) for item in (result.get("content") or []))
+    content = [block for block in blocks if block is not None]
+    return types.CallToolResult(
+        content=content or [types.TextContent(type="text", text="")],
+        isError=bool(result.get("is_error")),
+    )
 
 
 async def main() -> None:

@@ -164,6 +164,7 @@ CLAUDE_CODE_MAX_BUFFER_SIZE = 20 * 1024 * 1024 # 20MB
 
 JUPYTER_UI_TOOLS_SYSTEM_PROMPT = """You can interact with the JupyterLab UI (notebook / file editor, terminal, etc.) using the tools provided in 'nbi' MCP server. Tools in 'nbi' MCP server, directly interact with the JupyterLab UI, accessing notebooks and files open in the UI. When interacting with JupyterLab UI, use relative file paths for file paths. If the user has asked you to create a notebook, save it afterward.
 If you need to create a notebook in a language or kernel that is not already established by the current notebook context, first call the list-available-notebook-kernels tool and choose only from the kernels it returns. Do not guess kernel names.
+The outline of the open notebook marks the cells that drew figures. To look at one, call the view-cell-figures tool for that cell: the user can be asked first, and may decline, in which case work from the data and the text output.
 """
 
 
@@ -233,6 +234,7 @@ _CLAUDE_TOOLS: dict[str, tuple[str, str]] = {
     "get-number-of-cells": ("Reading notebook", "read"),
     "get-cell-type-and-source": ("Reading cell", "read"),
     "get-cell-output": ("Reading cell output", "read"),
+    "view-cell-figures": ("Viewing figures", "read"),
     "set-cell-type-and-source": ("Editing cell", "edit"),
     "delete-cell": ("Deleting cell", "edit"),
     "insert-cell": ("Inserting cell", "edit"),
@@ -730,6 +732,19 @@ def bounded_text_tool_response(
 ) -> dict[str, Any]:
     """Stringify and bound a result from a text-oriented UI bridge."""
     return tool_text_response(str(text), is_error=is_error, truncate=True)
+
+
+def tool_response_with_images(text: str, figures: list[dict]) -> dict[str, Any]:
+    """An MCP tool result: a line of text, then each figure as an image the model sees."""
+    return {
+        "content": [
+            {"type": "text", "text": text},
+            *(
+                {"type": "image", "data": figure["data"], "mimeType": figure["mimeType"]}
+                for figure in figures
+            ),
+        ]
+    }
 
 
 def tool_text_response(
@@ -2397,6 +2412,129 @@ async def get_cell_output(args) -> str:
         page += f"\n\n[{range_note}.]"
     return bounded_text_tool_response(page)
 
+
+# Past this many, a cell's figures are fetched one at a time with figure_index.
+MAX_FIGURES_PER_CALL = 4
+
+
+async def confirm_with_user(
+    response: ChatResponse, *, title: str, message: str, confirm_label: str, cancel_label: str
+) -> bool:
+    """Ask the user in the chat and wait for the answer."""
+    callback_id = str(uuid.uuid4())
+    pending = response.stream_user_input_request(
+        callback_id,
+        ConfirmationData(
+            title=title,
+            message=message,
+            confirmArgs={"id": response.message_id, "data": {"callback_id": callback_id, "data": {"confirmed": True}}},
+            cancelArgs={"id": response.message_id, "data": {"callback_id": callback_id, "data": {"confirmed": False}}},
+            confirmLabel=confirm_label,
+            cancelLabel=cancel_label,
+        ),
+    )
+    answer = await ChatResponse.wait_for_chat_user_input(response, callback_id, pending)
+    return answer["confirmed"] is True
+
+
+def _not_a_count(value: Any, *, minimum: int) -> bool:
+    return isinstance(value, bool) or not isinstance(value, int) or value < minimum
+
+
+@tool(
+    "view-cell-figures",
+    (
+        "Looks at the figures a code cell plotted, such as matplotlib charts. The "
+        "outline marks the cells that drew some. The cell must have run. The user "
+        "decides whether you may look and can decline: if so, work from the data "
+        "and the text output instead."
+    ),
+    {
+        "type": "object",
+        "properties": {
+            "cell_index": {"type": "integer", "minimum": 0},
+            "figure_index": {"type": "integer", "minimum": 0},
+        },
+        "required": ["cell_index"],
+    },
+)
+async def view_cell_figures(args) -> dict:
+    """Show the figures of the cell at index to the model.
+
+    Args:
+        cell_index: Zero based cell index
+        figure_index: Optional zero based figure to look at, when the cell drew several
+    """
+    cell_index, figure_index = args.get("cell_index"), args.get("figure_index")
+    if _not_a_count(cell_index, minimum=0):
+        return tool_text_response("cell_index must be a non-negative integer", is_error=True)
+    if figure_index is not None and _not_a_count(figure_index, minimum=0):
+        return tool_text_response("figure_index must be a non-negative integer", is_error=True)
+
+    request, response = get_current_request(), get_current_response()
+    access = request.host.nbi_config.figure_access
+    if access == "never":
+        return tool_text_response(
+            "The user has not allowed figures to be viewed. They can allow it under "
+            "General, Figures in the Notebook Intelligence settings. Say what you would "
+            "look for, or work from the data and text output.",
+            is_error=True,
+        )
+
+    command_args = {"cellIndex": cell_index, "limit": MAX_FIGURES_PER_CALL}
+    if figure_index is not None:
+        command_args["figureIndex"] = figure_index
+    found = await response.run_ui_command('notebook-intelligence:get-cell-figures', command_args)
+    if not isinstance(found, dict):
+        return tool_text_response(
+            "No notebook is open, or that cell is not a code cell."
+            if found == "void"
+            else f"Could not read the figures: {found}",
+            is_error=True,
+        )
+
+    figures, total, skipped = found["figures"], found["total"], found["skipped"]
+    if not figures:
+        if figure_index is not None and total and not skipped:
+            return tool_text_response(
+                f"figure_index {figure_index} is out of range: the cell drew {total} figure(s).",
+                is_error=True,
+            )
+        note = f" {skipped} could not be shown (SVG only, or too large)." if skipped else ""
+        return tool_text_response(f"That cell has no figure output to look at.{note}")
+
+    if access == "ask":
+        trans = i18n.response_bundle(response)
+        execution_count = found.get("executionCount")
+        source = (
+            trans.__("cell In [%1]", execution_count)
+            if execution_count
+            else trans.__("a cell")
+        )
+        approved = await confirm_with_user(
+            response,
+            title=trans.__("Look at a figure"),
+            message=trans.__(
+                "The assistant wants to look at the figures plotted by %1. They are sent to the model provider.",
+                source,
+            ),
+            confirm_label=trans._p("approval button", "Allow"),
+            cancel_label=trans._p("approval button", "Don't allow"),
+        )
+        if not approved:
+            return tool_text_response(
+                "The user chose not to let you look at this figure. Do not ask again "
+                "unless they ask you to.",
+                is_error=True,
+            )
+
+    summary = f"{len(figures)} figure(s) from cell {cell_index}"
+    if figure_index is None and total > len(figures):
+        summary += f"; the cell drew {total}, pass figure_index to see another"
+    if skipped:
+        summary += f"; {skipped} could not be shown (SVG only, or too large)"
+    return tool_response_with_images(summary + ".", figures)
+
 @tool("set-cell-type-and-source", "Sets the type and source of the cell at zero-based index.", {"cell_index": int, "cell_type": str, "source": str})
 async def set_cell_type_and_source(args) -> str:
     """Set cell type and source for the cell at index for the active notebook.
@@ -2598,7 +2736,7 @@ def _perf_wrap_tool(sdk_tool):
 JUPYTER_UI_TOOLS = [
     list_available_notebook_kernels, create_new_notebook, add_markdown_cell,
     add_code_cell, get_number_of_cells, get_cell_type_and_source, get_cell_output,
-    set_cell_type_and_source, delete_cell, insert_cell, run_cell, save_notebook,
+    view_cell_figures, set_cell_type_and_source, delete_cell, insert_cell, run_cell, save_notebook,
     rename_notebook, run_command_in_jupyter_terminal, open_file_in_jupyter_ui,
 ]
 JUPYTER_UI_TOOLS = [_perf_wrap_tool(t) for t in JUPYTER_UI_TOOLS]
@@ -3084,7 +3222,7 @@ class ClaudeCodeChatParticipant(BaseChatParticipant):
             log.debug("Jupyter UI tools: disabled")
         allowed_tools = []
         if jupyter_ui_tools_enabled:
-            allowed_tools.extend(["mcp__nbi__list-available-notebook-kernels", "mcp__nbi__create-new-notebook", "mcp__nbi__add-markdown-cell", "mcp__nbi__add-code-cell", "mcp__nbi__get-number-of-cells", "mcp__nbi__get-cell-type-and-source", "mcp__nbi__get-cell-output", "mcp__nbi__set-cell-type-and-source", "mcp__nbi__insert-cell", "mcp__nbi__save-notebook", "mcp__nbi__rename-notebook", "mcp__nbi__open-file-in-jupyter-ui"])
+            allowed_tools.extend(["mcp__nbi__list-available-notebook-kernels", "mcp__nbi__create-new-notebook", "mcp__nbi__add-markdown-cell", "mcp__nbi__add-code-cell", "mcp__nbi__get-number-of-cells", "mcp__nbi__get-cell-type-and-source", "mcp__nbi__view-cell-figures", "mcp__nbi__get-cell-output", "mcp__nbi__set-cell-type-and-source", "mcp__nbi__insert-cell", "mcp__nbi__save-notebook", "mcp__nbi__rename-notebook", "mcp__nbi__open-file-in-jupyter-ui"])
         setting_sources = claude_settings.get('setting_sources')
         chat_model_id = claude_settings.get('chat_model', '').strip()
         if chat_model_id == "":

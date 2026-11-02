@@ -354,6 +354,8 @@ export interface IModelProfile {
   claude_settings?: IClaudeEndpoint;
 }
 
+export type FigureAccess = 'ask' | 'always' | 'never';
+
 export interface IAgySettings {
   enabled?: boolean;
   model?: string;
@@ -489,6 +491,11 @@ export class NBIConfig {
 
   get agySettings(): IAgySettings {
     return this.capabilities.agy_settings ?? {};
+  }
+
+  // Whether an agent may look at the figures a cell plotted.
+  get figureAccess(): FigureAccess {
+    return this.capabilities.figure_access ?? 'ask';
   }
 
   get isAgyCliAvailable(): boolean {

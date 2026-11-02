@@ -44,6 +44,7 @@ export namespace CommandIDs {
     'notebook-intelligence:set-cell-type-and-source';
   export const getNumberOfCells = 'notebook-intelligence:get-number-of-cells';
   export const getCellOutput = 'notebook-intelligence:get-cell-output';
+  export const getCellFigures = 'notebook-intelligence:get-cell-figures';
   export const getNotebookOutline =
     'notebook-intelligence:get-notebook-outline';
   export const runCellAtIndex = 'notebook-intelligence:run-cell-at-index';
@@ -128,6 +129,7 @@ export const RUN_UI_COMMAND_ALLOWLIST: ReadonlySet<string> = new Set([
   CommandIDs.getNumberOfCells,
   CommandIDs.getNotebookOutline,
   CommandIDs.getCellOutput,
+  CommandIDs.getCellFigures,
   CommandIDs.runCellAtIndex,
   CommandIDs.walkthroughStepFinished,
   CommandIDs.addChatTranscriptToNotebook,

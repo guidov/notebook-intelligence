@@ -282,3 +282,22 @@ class TestPerfBackendLabel:
         dispatch = [s for s in recorded[-1]["spans"] if s["name"] == "dispatch"]
         assert dispatch, "no dispatch span"
         assert dispatch[0]["attrs"]["provider"] == "openai-compatible"
+
+
+def test_agy_mode_labels_the_reply_with_its_own_participant():
+    # The chat shows the name and icon of response.participant_id. Left to the
+    # default, Agy's replies were headed "AI Assistant".
+    manager, _ = _make_manager()
+    manager._nbi_config.agy_settings = {"enabled": True}
+    agy = Mock()
+    agy.id = "agy-agent"
+    agy.handle_chat_request = AsyncMock()
+    manager.chat_participants["agy-agent"] = agy
+    manager._agy_chat_participant = agy
+    request = ChatRequest(prompt="hello", chat_history=[])
+    response = _RecordingResponse()
+
+    asyncio.run(manager.handle_chat_request(request, response))
+
+    assert response.participant_id == "agy-agent"
+    agy.handle_chat_request.assert_awaited_once()

@@ -61,6 +61,8 @@ def format_notebook_outline(outline: dict) -> str:
         label = f"[{index}] {cell['type']}"
         if cell.get("executionCount"):
             label += f", shown to the user as In [{cell['executionCount']}]"
+        if cell.get("figureCount"):
+            label += f", drew {cell['figureCount']} figure(s) (look with view-cell-figures)"
         parts = [label, _shortened(cell["source"], MAX_SOURCE_CHARS)]
         if cell["output"]:
             parts.append(f"Output:\n{_shortened(cell['output'], MAX_OUTPUT_CHARS)}")

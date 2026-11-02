@@ -919,6 +919,7 @@ class GetCapabilitiesHandler(APIHandler):
             "claude_settings": _scrub_credentials_for_wire(
                 nbi_config.claude_settings, self.string_overrides
             ),
+            "figure_access": nbi_config.figure_access,
             "agy_settings": nbi_config.agy_settings,
             "agy_cli_available": resolve_agy_cli_path() is not None,
             "acp_settings": _scrub_credentials_for_wire(
@@ -1211,6 +1212,7 @@ class ConfigHandler(APIHandler):
             "claude_settings",
             "acp_settings",
             "agy_settings",
+            "figure_access",
             "perf_diagnostics",
             "enable_explain_error",
             "enable_output_followup",

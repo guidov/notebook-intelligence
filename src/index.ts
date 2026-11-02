@@ -141,6 +141,7 @@ import { createRoot, Root } from 'react-dom/client';
 import { SettingsPanel } from './components/settings-panel';
 import { ITerminalConnection } from '@jupyterlab/services/lib/terminal/terminal';
 import { ITerminalTracker } from '@jupyterlab/terminal';
+import { countFigures, figuresFromOutputs } from './cell-figures';
 import { ILatexTypesetter } from '@jupyterlab/rendermime';
 import { setLatexTypesetter } from './markdown-math';
 import { ITranslator } from '@jupyterlab/translation';
@@ -2261,6 +2262,28 @@ const plugin: JupyterFrontEndPlugin<INotebookIntelligence> = {
       }
     });
 
+    // The figures a code cell drew, as base64 images. The server asks the user
+    // before any of it goes on to a model.
+    app.commands.addCommand(CommandIDs.getCellFigures, {
+      execute: args => {
+        const np = resolveTargetNotebook(args);
+        if (!np) {
+          return false;
+        }
+        const cell = np.content.widgets[args.cellIndex as number];
+        if (!(cell instanceof CodeCell)) {
+          return false;
+        }
+        return {
+          executionCount: cell.model.executionCount,
+          ...figuresFromOutputs(cell.outputArea.model.toJSON(), {
+            figureIndex: args.figureIndex as number | undefined,
+            limit: args.limit as number
+          })
+        };
+      }
+    });
+
     // Quietly null with no notebook open, unlike resolveTargetNotebook: every
     // agent turn asks for this, and a turn about something else is not an error.
     app.commands.addCommand(CommandIDs.getNotebookOutline, {
@@ -2279,7 +2302,11 @@ const plugin: JupyterFrontEndPlugin<INotebookIntelligence> = {
             source: cell.model.sharedModel.getSource(),
             executionCount:
               cell instanceof CodeCell ? cell.model.executionCount : null,
-            output: cell instanceof CodeCell ? cellOutputAsText(cell) : ''
+            output: cell instanceof CodeCell ? cellOutputAsText(cell) : '',
+            figureCount:
+              cell instanceof CodeCell
+                ? countFigures(cell.outputArea.model.toJSON())
+                : 0
           }))
         };
       }

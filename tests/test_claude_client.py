@@ -1629,3 +1629,7 @@ class TestClientOptionsEffort:
 
     def test_an_unknown_effort_is_not_passed_on(self, monkeypatch):
         assert self._options(monkeypatch, {"chat_model": "", "effort": "turbo", "tools": []}).effort is None
+
+    def test_the_figure_tool_is_pre_approved_because_it_asks_the_user_itself(self, monkeypatch):
+        options = self._options(monkeypatch, {"chat_model": "", "tools": [claude_module.ClaudeToolType.JupyterUITools]})
+        assert "mcp__nbi__view-cell-figures" in options.allowed_tools

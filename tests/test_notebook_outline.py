@@ -29,6 +29,15 @@ def _call(tool, ui_results, **kwargs):
 
 
 class TestFormatNotebookOutline:
+    def test_marks_a_cell_that_drew_figures_so_the_agent_knows_where_to_look(self):
+        outline = _outline(("code", "plt.plot(x)", ""), ("code", "x = 1", ""))
+        outline["cells"][0]["figureCount"] = 2
+
+        text = format_notebook_outline(outline)
+
+        assert "[0] code, drew 2 figure(s) (look with view-cell-figures)" in text
+        assert "[1] code\n" in text
+
     def test_names_each_cell_by_index_and_type(self):
         text = format_notebook_outline(
             _outline(("code", "x = 1", "1"), ("markdown", "# T", ""), ("raw", "R", ""))

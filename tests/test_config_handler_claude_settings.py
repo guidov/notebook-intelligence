@@ -356,3 +356,17 @@ class TestConfigPostReloadsFromDisk:
 
         with open(config.user_config_file) as f:
             assert f.read() == '{"claude_settings": {"enabled": true,}}'
+
+
+class TestFigureAccessSetting:
+    def test_the_choice_is_saved_and_read_back(self, config):
+        _post(config, {"figure_access": "always"})
+
+        assert _on_disk(config)["figure_access"] == "always"
+
+    def test_a_hand_edited_value_that_is_not_a_choice_reads_as_ask(self, config):
+        _post(config, {"figure_access": "sometimes"})
+
+        assert _on_disk(config)["figure_access"] == "sometimes"
+        config.load()
+        assert config.figure_access == "ask"

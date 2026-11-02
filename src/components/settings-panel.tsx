@@ -12,6 +12,7 @@ import {
   ClaudeModelType,
   ClaudeToolType,
   ICellOutputFeatureFlag,
+  FigureAccess,
   IAgyChoice,
   IClaudeModelInfo,
   NBIAPI
@@ -990,6 +991,65 @@ function SettingsPanelComponentNativeModels(props: any) {
   );
 }
 
+const FIGURE_ACCESS_CHOICES: {
+  value: FigureAccess;
+  label: (trans: TranslationBundle) => string;
+}[] = [
+  { value: 'ask', label: trans => trans.__('Ask each time') },
+  { value: 'always', label: trans => trans.__('Always allow') },
+  { value: 'never', label: trans => trans._p('figure access', 'Never') }
+];
+
+// Looking at a figure sends the image to the model provider, so the user, not
+// the agent, says whether it may.
+export function FigureAccessSetting() {
+  const trans = useTrans();
+  const [access, setAccess] = useState<FigureAccess>(
+    NBIAPI.config.figureAccess
+  );
+
+  return (
+    <div className="model-config-section">
+      <div className="model-config-section-header">
+        {trans._p('settings section', 'Figures')}
+      </div>
+      <div className="model-config-section-body">
+        <div className="model-config-section-row">
+          <span id="figure-access-description">
+            {trans.__(
+              'Agents in Claude and Agy mode can look at the figures a notebook cell plotted, to check a chart or read a value from it. The image is sent to the model provider. Ask each time shows a card in the chat first.'
+            )}
+          </span>
+        </div>
+        <div className="model-config-section-row">
+          <div className="model-config-section-column">
+            <label htmlFor="figure-access-select">
+              {trans.__('Let agents look at plotted figures')}
+            </label>
+            <select
+              id="figure-access-select"
+              className="jp-mod-styled"
+              aria-describedby="figure-access-description"
+              value={access}
+              onChange={event => {
+                const next = event.target.value as FigureAccess;
+                setAccess(next);
+                NBIAPI.setConfig({ figure_access: next });
+              }}
+            >
+              {FIGURE_ACCESS_CHOICES.map(choice => (
+                <option key={choice.value} value={choice.value}>
+                  {choice.label(trans)}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function SettingsPanelComponentGeneral(props: any) {
   const trans = useTrans();
   const nbiConfig = NBIAPI.config;
@@ -1140,6 +1200,8 @@ function SettingsPanelComponentGeneral(props: any) {
             </div>
           </div>
         </div>
+
+        <FigureAccessSetting />
 
         <div className="model-config-section">
           <div className="model-config-section-header">

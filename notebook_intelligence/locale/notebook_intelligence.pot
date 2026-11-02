@@ -452,6 +452,10 @@ msgstr ""
 msgid "Agent type"
 msgstr ""
 
+#: src/components/settings-panel.tsx
+msgid "Agents in Claude and Agy mode can look at the figures a notebook cell plotted, to check a chart or read a value from it. The image is sent to the model provider. Ask each time shows a card in the chat first."
+msgstr ""
+
 #: src/chat-sidebar.tsx
 msgid "Agy mode"
 msgstr ""
@@ -470,6 +474,10 @@ msgstr ""
 
 #: src/components/settings-panel.tsx
 msgid "Also classify with the chat model"
+msgstr ""
+
+#: src/components/settings-panel.tsx
+msgid "Always allow"
 msgstr ""
 
 #: src/components/settings-panel.tsx
@@ -522,6 +530,10 @@ msgstr ""
 
 #: src/cell-output-toolbar.ts src/index.ts
 msgid "Ask about this output"
+msgstr ""
+
+#: src/components/settings-panel.tsx
+msgid "Ask each time"
 msgstr ""
 
 #: src/components/settings-panel.tsx
@@ -1714,6 +1726,10 @@ msgstr ""
 msgid "Lasting rule"
 msgstr ""
 
+#: src/components/settings-panel.tsx
+msgid "Let agents look at plotted figures"
+msgstr ""
+
 #: src/components/skills-panel.tsx
 msgid "Link to the repo root, a branch, or a subdirectory containing %1. Private repos work if %2 is set or %3 is configured on the Jupyter server."
 msgstr ""
@@ -1784,6 +1800,10 @@ msgstr ""
 
 #: src/chat-sidebar.tsx
 msgid "Logout"
+msgstr ""
+
+#: notebook_intelligence/claude.py
+msgid "Look at a figure"
 msgstr ""
 
 #: src/chat-sidebar.tsx
@@ -2916,6 +2936,10 @@ msgstr ""
 msgid "The assistant no longer remembers the conversation above."
 msgstr ""
 
+#: notebook_intelligence/claude.py
+msgid "The assistant wants to look at the figures plotted by %1. They are sent to the model provider."
+msgstr ""
+
 #: notebook_intelligence/readiness.py
 msgid "The binary resolves but does not start. On a network filesystem this is often the install tree being slow to read; otherwise check it runs from a terminal."
 msgstr ""
@@ -3294,8 +3318,16 @@ msgstr ""
 msgid "Your code and data are directly transferred to GitHub Copilot as needed without storing any copies other than keeping in the process memory."
 msgstr ""
 
+#: notebook_intelligence/claude.py
+msgid "a cell"
+msgstr ""
+
 #: src/components/claude-scope.ts
 msgid "available in all your projects"
+msgstr ""
+
+#: notebook_intelligence/claude.py
+msgid "cell In [%1]"
 msgstr ""
 
 #: src/components/perf-panel.tsx
@@ -3518,6 +3550,11 @@ msgctxt "an approval card detail: its label, then notes such as its size"
 msgid "%1 (%2)"
 msgstr ""
 
+#: notebook_intelligence/claude.py
+msgctxt "approval button"
+msgid "Allow"
+msgstr ""
+
 #: notebook_intelligence/acp_agent.py notebook_intelligence/extension.py
 msgctxt "approval button"
 msgid "Approve"
@@ -3531,6 +3568,11 @@ msgstr ""
 #: notebook_intelligence/extension.py
 msgctxt "approval button"
 msgid "Cancel"
+msgstr ""
+
+#: notebook_intelligence/claude.py
+msgctxt "approval button"
+msgid "Don't allow"
 msgstr ""
 
 #: notebook_intelligence/claude.py
@@ -3687,6 +3729,11 @@ msgstr ""
 #: src/components/settings-panel.tsx
 msgctxt "effort level"
 msgid "Medium"
+msgstr ""
+
+#: src/components/settings-panel.tsx
+msgctxt "figure access"
+msgid "Never"
 msgstr ""
 
 #: src/components/perf-panel.tsx
@@ -4297,6 +4344,11 @@ msgstr ""
 #: src/components/settings-panel.tsx
 msgctxt "setting source"
 msgid "User"
+msgstr ""
+
+#: src/components/settings-panel.tsx
+msgctxt "settings section"
+msgid "Figures"
 msgstr ""
 
 #: src/components/settings-panel.tsx

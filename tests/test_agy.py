@@ -159,3 +159,12 @@ def test_query_exposes_the_turn_to_the_jupyter_tools_only_while_it_runs(monkeypa
     assert _client().query(Mock(), response) == "err"
     assert seen == [response]
     assert get_current_response() is None
+
+
+def test_the_chat_calls_agy_gemini():
+    from notebook_intelligence.agy import AgyChatParticipant
+
+    participant = AgyChatParticipant.__new__(AgyChatParticipant)
+
+    assert participant.name == "Gemini"
+    assert participant.id == "agy-agent"

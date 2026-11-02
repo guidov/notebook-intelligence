@@ -29,6 +29,9 @@ from notebook_intelligence.chatbook_kernel.execution import (
 
 log = logging.getLogger(__name__)
 
+FIGURE_ACCESS_LEVELS = ("ask", "always", "never")
+
+
 class NBIConfig:
     # Class-level defaults so a test that patches __init__ still sees empty
     # dicts instead of AttributeError. Per-instance values are bound in
@@ -187,6 +190,12 @@ class NBIConfig:
             resolved, self._string_overrides, CLAUDE_SETTINGS_OVERRIDES
         )
         return clamp_inline_chat_model(resolved, self._string_overrides)
+
+    @property
+    def figure_access(self) -> str:
+        """Whether an agent may look at plotted figures: ask first, always, or never."""
+        value = self.get('figure_access', 'ask')
+        return value if value in FIGURE_ACCESS_LEVELS else 'ask'
 
     @property
     def agy_settings(self) -> dict:
