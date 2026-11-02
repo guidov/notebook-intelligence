@@ -309,12 +309,6 @@ export const SETTINGS_TABS: TabSpec[] = [
     render: props => <SettingsPanelComponentModels onSave={props.onSave} />
   },
   {
-    id: 'chatbook',
-    label: trans => trans._p('settings tab', 'Chatbook'),
-    visible: ctx => ctx.chatbookEnabled,
-    render: () => <SettingsPanelComponentChatbook />
-  },
-  {
     id: 'claude',
     // Product names are not translated.
     label: () => 'Claude',
@@ -346,6 +340,12 @@ export const SETTINGS_TABS: TabSpec[] = [
     label: () => 'Agy',
     visible: () => true,
     render: () => <SettingsPanelComponentAgy />
+  },
+  {
+    id: 'chatbook',
+    label: trans => trans._p('settings tab', 'Chatbook'),
+    visible: ctx => ctx.chatbookEnabled,
+    render: () => <SettingsPanelComponentChatbook />
   },
   {
     id: 'mcp-servers',

@@ -129,3 +129,21 @@ describe('settings tab list', () => {
     expect(SETTINGS_TABS.find(t => t.id === 'claude')!.icon).toBeUndefined();
   });
 });
+
+describe('settings tab order', () => {
+  it('lists the agents together, with Chatbook after them', () => {
+    expect(SETTINGS_TABS.map(t => t.id)).toEqual([
+      'general',
+      'models',
+      'claude',
+      'acp',
+      'agy',
+      'chatbook',
+      'mcp-servers',
+      'claude-mcp',
+      'plugins',
+      'skills',
+      'perf'
+    ]);
+  });
+});
