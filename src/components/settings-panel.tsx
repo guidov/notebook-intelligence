@@ -33,7 +33,7 @@ import {
 } from './mcp-util';
 import { SettingsPanelComponentSkills } from './skills-panel';
 import { SettingsPanelComponentClaudeMCP } from './claude-mcp-panel';
-import { SettingsPanelComponentModels } from './models-panel';
+import { ModelSetups } from './models-panel';
 import { SettingsPanelComponentPlugins } from './plugins-panel';
 import { SettingsPanelComponentPerf } from './perf-panel';
 import { writeTextToClipboard } from '../utils';
@@ -306,7 +306,7 @@ export const SETTINGS_TABS: TabSpec[] = [
     id: 'models',
     label: trans => trans._p('settings tab', 'Models'),
     visible: () => true,
-    render: () => <SettingsPanelComponentModels />
+    render: props => <SettingsPanelComponentModels onSave={props.onSave} />
   },
   {
     id: 'chatbook',
@@ -528,7 +528,7 @@ export function SettingsPanelTabsComponent(props: {
   );
 }
 
-function SettingsPanelComponentGeneral(props: any) {
+function SettingsPanelComponentNativeModels(props: any) {
   const trans = useTrans();
   const nbiConfig = NBIAPI.config;
   const llmProviders = nbiConfig.llmProviders;
@@ -538,7 +538,6 @@ function SettingsPanelComponentGeneral(props: any) {
 
   const handleSaveSettings = async () => {
     const config: any = {
-      default_chat_mode: defaultChatMode,
       chat_model: {
         provider: chatModelProvider,
         model: chatModel,
@@ -574,9 +573,6 @@ function SettingsPanelComponentGeneral(props: any) {
   );
   const [inlineCompletionModelProvider, setInlineCompletionModelProvider] =
     useState(nbiConfig.inlineCompletionModel.provider || 'none');
-  const [defaultChatMode, setDefaultChatMode] = useState<string>(
-    nbiConfig.defaultChatMode
-  );
   const [chatModel, setChatModel] = useState<string>(nbiConfig.chatModel.model);
   const [chatModelProperties, setChatModelProperties] = useState<any[]>([]);
   const [inlineCompletionModelProperties, setInlineCompletionModelProperties] =
@@ -590,39 +586,6 @@ function SettingsPanelComponentGeneral(props: any) {
   const [inlineCompletionDebouncerDelay, setInlineCompletionDebouncerDelay] =
     useState(nbiConfig.inlineCompletionDebouncerDelay);
   const { featurePolicies, settingLocks } = useNbiPolicies();
-
-  const toggleExplainError = () => {
-    NBIAPI.setConfig({
-      enable_explain_error: !featurePolicies.explain_error.enabled
-    });
-  };
-
-  const toggleOutputFollowup = () => {
-    NBIAPI.setConfig({
-      enable_output_followup: !featurePolicies.output_followup.enabled
-    });
-  };
-
-  const toggleOutputToolbar = () => {
-    NBIAPI.setConfig({
-      enable_output_toolbar: !featurePolicies.output_toolbar.enabled
-    });
-  };
-
-  // Like the other toggles here, the box follows the saved config (through
-  // configChanged) rather than flipping before the server has it.
-  const toggleReplyInUserLanguage = () => {
-    NBIAPI.setConfig({
-      reply_in_user_language: !NBIAPI.config.replyInUserLanguage
-    });
-  };
-
-  const toggleRefreshOpenFilesOnDiskChange = () => {
-    NBIAPI.setConfig({
-      refresh_open_files_on_disk_change:
-        !featurePolicies.refresh_open_files_on_disk_change.enabled
-    });
-  };
 
   const updateModelOptionsForProvider = (
     providerId: string,
@@ -706,7 +669,6 @@ function SettingsPanelComponentGeneral(props: any) {
   useEffect(() => {
     handleSaveSettings();
   }, [
-    defaultChatMode,
     chatModelProvider,
     chatModel,
     chatModelProperties,
@@ -716,6 +678,376 @@ function SettingsPanelComponentGeneral(props: any) {
     storeGitHubAccessToken,
     inlineCompletionDebouncerDelay
   ]);
+
+  return (
+    <>
+      {!isInClaudeCodeMode && (
+        <div className="model-config-section">
+          <div className="model-config-section-header">
+            {trans.__('Chat model')}
+          </div>
+          <div className="model-config-section-body">
+            <div className="model-config-section-row">
+              <div className="model-config-section-column">
+                <div>{trans.__('Provider')}</div>
+                <div
+                  title={lockedTip(
+                    trans,
+                    settingLocks.chat_model_provider.locked
+                  )}
+                >
+                  <select
+                    className="jp-mod-styled"
+                    disabled={settingLocks.chat_model_provider.locked}
+                    onChange={event =>
+                      updateModelOptionsForProvider(event.target.value, 'chat')
+                    }
+                  >
+                    {llmProviders.map((provider: any, index: number) => (
+                      <option
+                        key={index}
+                        value={provider.id}
+                        selected={provider.id === chatModelProvider}
+                      >
+                        {provider.name}
+                      </option>
+                    ))}
+                    <option
+                      key={-1}
+                      value="none"
+                      selected={
+                        chatModelProvider === 'none' ||
+                        !llmProviders.find(
+                          provider => provider.id === chatModelProvider
+                        )
+                      }
+                    >
+                      {trans._p('model provider', 'None')}
+                    </option>
+                  </select>
+                </div>
+              </div>
+              {!['openai-compatible', 'litellm-compatible', 'none'].includes(
+                chatModelProvider
+              ) &&
+                chatModels.length > 0 && (
+                  <div className="model-config-section-column">
+                    <div>{trans.__('Model')}</div>
+                    {![
+                      OPENAI_COMPATIBLE_CHAT_MODEL_ID,
+                      LITELLM_COMPATIBLE_CHAT_MODEL_ID
+                    ].includes(chatModel) &&
+                      chatModels.length > 0 && (
+                        <div
+                          title={lockedTip(
+                            trans,
+                            settingLocks.chat_model_id.locked
+                          )}
+                        >
+                          <select
+                            className="jp-mod-styled"
+                            disabled={settingLocks.chat_model_id.locked}
+                            onChange={event => setChatModel(event.target.value)}
+                          >
+                            {chatModels.map((model: any, index: number) => (
+                              <option
+                                key={index}
+                                value={model.id}
+                                selected={model.id === chatModel}
+                              >
+                                {model.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                  </div>
+                )}
+            </div>
+
+            <div className="model-config-section-row">
+              <div className="model-config-section-column">
+                {chatModelProvider === 'ollama' && chatModels.length === 0 && (
+                  <div className="ollama-warning-message">
+                    {interpolate(
+                      (ollama, tryAgain) =>
+                        trans.__(
+                          'No Ollama models found! Make sure %1 is running and models are downloaded to your computer. %2 once ready.',
+                          ollama,
+                          tryAgain
+                        ),
+                      <a href="https://ollama.com/" target="_blank">
+                        Ollama
+                      </a>,
+                      <button
+                        type="button"
+                        className="link-button"
+                        onClick={handleRefreshOllamaModelListClick}
+                      >
+                        {trans._p(
+                          'Ollama hint: the button that retries listing models',
+                          'Try again'
+                        )}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="model-config-section-row">
+              <div className="model-config-section-column">
+                <ModelPropertyList
+                  properties={chatModelProperties}
+                  providerId={chatModelProvider}
+                  modelId={chatModel}
+                  inputName="chat-model-id-input"
+                  onPropertyChange={(propertyId, value) =>
+                    onModelPropertyChange('chat', propertyId, value)
+                  }
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="model-config-section">
+        <div className="model-config-section-header">
+          {trans.__('Auto-complete model')}
+        </div>
+        <div className="model-config-section-body">
+          <div className="model-config-section-row">
+            <div className="model-config-section-column">
+              <div>{trans.__('Provider')}</div>
+              <div
+                title={lockedTip(
+                  trans,
+                  settingLocks.inline_completion_model_provider.locked
+                )}
+              >
+                <select
+                  className="jp-mod-styled"
+                  disabled={
+                    settingLocks.inline_completion_model_provider.locked
+                  }
+                  onChange={event =>
+                    updateModelOptionsForProvider(
+                      event.target.value,
+                      'inline-completion'
+                    )
+                  }
+                >
+                  {llmProviders.map((provider: any, index: number) => (
+                    <option
+                      key={index}
+                      value={provider.id}
+                      selected={provider.id === inlineCompletionModelProvider}
+                    >
+                      {provider.name}
+                    </option>
+                  ))}
+                  <option
+                    key={-1}
+                    value="none"
+                    selected={
+                      inlineCompletionModelProvider === 'none' ||
+                      !llmProviders.find(
+                        provider =>
+                          provider.id === inlineCompletionModelProvider
+                      )
+                    }
+                  >
+                    {trans._p('model provider', 'None')}
+                  </option>
+                </select>
+              </div>
+            </div>
+            {!['openai-compatible', 'litellm-compatible', 'none'].includes(
+              inlineCompletionModelProvider
+            ) && (
+              <div className="model-config-section-column">
+                <div>{trans.__('Model')}</div>
+                {![
+                  OPENAI_COMPATIBLE_INLINE_COMPLETION_MODEL_ID,
+                  LITELLM_COMPATIBLE_INLINE_COMPLETION_MODEL_ID
+                ].includes(inlineCompletionModel) && (
+                  <div
+                    title={lockedTip(
+                      trans,
+                      settingLocks.inline_completion_model_id.locked
+                    )}
+                  >
+                    <select
+                      className="jp-mod-styled"
+                      disabled={settingLocks.inline_completion_model_id.locked}
+                      onChange={event =>
+                        setInlineCompletionModel(event.target.value)
+                      }
+                    >
+                      {inlineCompletionModels.map(
+                        (model: any, index: number) => (
+                          <option
+                            key={index}
+                            value={model.id}
+                            selected={model.id === inlineCompletionModel}
+                          >
+                            {model.name}
+                          </option>
+                        )
+                      )}
+                    </select>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="model-config-section-row">
+            <div className="model-config-section-column">
+              <ModelPropertyList
+                properties={inlineCompletionModelProperties}
+                providerId={inlineCompletionModelProvider}
+                modelId={inlineCompletionModel}
+                inputName="inline-completion-model-id-input"
+                onPropertyChange={(propertyId, value) =>
+                  onModelPropertyChange('inline-completion', propertyId, value)
+                }
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="model-config-section-row" style={{ width: '50%' }}>
+        <div className="model-config-section-column">
+          <div
+            className="form-field-row"
+            style={{ paddingInlineStart: '10px' }}
+          >
+            <div className="form-field-description">
+              {trans.__('Auto-complete debouncer delay (ms)')}
+            </div>
+            <input
+              name="inline-completion-debouncer-delay-input"
+              placeholder={trans.__(
+                'Auto-complete debouncer delay (milliseconds)'
+              )}
+              className="jp-mod-styled"
+              spellCheck={false}
+              value={inlineCompletionDebouncerDelay}
+              type="number"
+              onChange={event =>
+                setInlineCompletionDebouncerDelay(Number(event.target.value))
+              }
+            />
+          </div>
+        </div>
+      </div>
+
+      {!isInClaudeCodeMode &&
+        (chatModelProvider === 'github-copilot' ||
+          inlineCompletionModelProvider === 'github-copilot') && (
+          <div className="model-config-section">
+            <div className="model-config-section-header access-token-config-header">
+              {trans.__('GitHub Copilot login')}{' '}
+              <a
+                href="https://github.com/plmbr/notebook-intelligence/blob/main/README.md#remembering-github-copilot-login"
+                target="_blank"
+              >
+                {' '}
+                <VscWarning
+                  className="access-token-warning"
+                  title={trans.__(
+                    'Click to learn more about security implications'
+                  )}
+                />
+              </a>
+            </div>
+            <div className="model-config-section-body">
+              <div className="model-config-section-row">
+                <div className="model-config-section-column">
+                  <label
+                    title={lockedTip(
+                      trans,
+                      featurePolicies.store_github_access_token.locked
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checkedValue(
+                        featurePolicies.store_github_access_token,
+                        storeGitHubAccessToken
+                      )}
+                      disabled={
+                        featurePolicies.store_github_access_token.locked
+                      }
+                      onChange={event => {
+                        setStoreGitHubAccessToken(event.target.checked);
+                      }}
+                    />
+                    {trans.__('Remember my GitHub Copilot access token')}
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+    </>
+  );
+}
+
+function SettingsPanelComponentGeneral(props: any) {
+  const trans = useTrans();
+  const nbiConfig = NBIAPI.config;
+  const isInClaudeCodeMode = nbiConfig.isInClaudeCodeMode;
+
+  const handleSaveSettings = async () => {
+    await NBIAPI.setConfig({ default_chat_mode: defaultChatMode });
+    props.onSave();
+  };
+
+  const [defaultChatMode, setDefaultChatMode] = useState<string>(
+    nbiConfig.defaultChatMode
+  );
+  const { featurePolicies } = useNbiPolicies();
+
+  const toggleExplainError = () => {
+    NBIAPI.setConfig({
+      enable_explain_error: !featurePolicies.explain_error.enabled
+    });
+  };
+
+  const toggleOutputFollowup = () => {
+    NBIAPI.setConfig({
+      enable_output_followup: !featurePolicies.output_followup.enabled
+    });
+  };
+
+  const toggleOutputToolbar = () => {
+    NBIAPI.setConfig({
+      enable_output_toolbar: !featurePolicies.output_toolbar.enabled
+    });
+  };
+
+  // Like the other toggles here, the box follows the saved config (through
+  // configChanged) rather than flipping before the server has it.
+  const toggleReplyInUserLanguage = () => {
+    NBIAPI.setConfig({
+      reply_in_user_language: !NBIAPI.config.replyInUserLanguage
+    });
+  };
+
+  const toggleRefreshOpenFilesOnDiskChange = () => {
+    NBIAPI.setConfig({
+      refresh_open_files_on_disk_change:
+        !featurePolicies.refresh_open_files_on_disk_change.enabled
+    });
+  };
+
+  useEffect(() => {
+    handleSaveSettings();
+  }, [defaultChatMode]);
 
   return (
     <div className="config-dialog">
@@ -756,331 +1088,6 @@ function SettingsPanelComponentGeneral(props: any) {
             </div>
           </div>
         )}
-
-        {!isInClaudeCodeMode && (
-          <div className="model-config-section">
-            <div className="model-config-section-header">
-              {trans.__('Chat model')}
-            </div>
-            <div className="model-config-section-body">
-              <div className="model-config-section-row">
-                <div className="model-config-section-column">
-                  <div>{trans.__('Provider')}</div>
-                  <div
-                    title={lockedTip(
-                      trans,
-                      settingLocks.chat_model_provider.locked
-                    )}
-                  >
-                    <select
-                      className="jp-mod-styled"
-                      disabled={settingLocks.chat_model_provider.locked}
-                      onChange={event =>
-                        updateModelOptionsForProvider(
-                          event.target.value,
-                          'chat'
-                        )
-                      }
-                    >
-                      {llmProviders.map((provider: any, index: number) => (
-                        <option
-                          key={index}
-                          value={provider.id}
-                          selected={provider.id === chatModelProvider}
-                        >
-                          {provider.name}
-                        </option>
-                      ))}
-                      <option
-                        key={-1}
-                        value="none"
-                        selected={
-                          chatModelProvider === 'none' ||
-                          !llmProviders.find(
-                            provider => provider.id === chatModelProvider
-                          )
-                        }
-                      >
-                        {trans._p('model provider', 'None')}
-                      </option>
-                    </select>
-                  </div>
-                </div>
-                {!['openai-compatible', 'litellm-compatible', 'none'].includes(
-                  chatModelProvider
-                ) &&
-                  chatModels.length > 0 && (
-                    <div className="model-config-section-column">
-                      <div>{trans.__('Model')}</div>
-                      {![
-                        OPENAI_COMPATIBLE_CHAT_MODEL_ID,
-                        LITELLM_COMPATIBLE_CHAT_MODEL_ID
-                      ].includes(chatModel) &&
-                        chatModels.length > 0 && (
-                          <div
-                            title={lockedTip(
-                              trans,
-                              settingLocks.chat_model_id.locked
-                            )}
-                          >
-                            <select
-                              className="jp-mod-styled"
-                              disabled={settingLocks.chat_model_id.locked}
-                              onChange={event =>
-                                setChatModel(event.target.value)
-                              }
-                            >
-                              {chatModels.map((model: any, index: number) => (
-                                <option
-                                  key={index}
-                                  value={model.id}
-                                  selected={model.id === chatModel}
-                                >
-                                  {model.name}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        )}
-                    </div>
-                  )}
-              </div>
-
-              <div className="model-config-section-row">
-                <div className="model-config-section-column">
-                  {chatModelProvider === 'ollama' &&
-                    chatModels.length === 0 && (
-                      <div className="ollama-warning-message">
-                        {interpolate(
-                          (ollama, tryAgain) =>
-                            trans.__(
-                              'No Ollama models found! Make sure %1 is running and models are downloaded to your computer. %2 once ready.',
-                              ollama,
-                              tryAgain
-                            ),
-                          <a href="https://ollama.com/" target="_blank">
-                            Ollama
-                          </a>,
-                          <button
-                            type="button"
-                            className="link-button"
-                            onClick={handleRefreshOllamaModelListClick}
-                          >
-                            {trans._p(
-                              'Ollama hint: the button that retries listing models',
-                              'Try again'
-                            )}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                </div>
-              </div>
-
-              <div className="model-config-section-row">
-                <div className="model-config-section-column">
-                  <ModelPropertyList
-                    properties={chatModelProperties}
-                    providerId={chatModelProvider}
-                    modelId={chatModel}
-                    inputName="chat-model-id-input"
-                    onPropertyChange={(propertyId, value) =>
-                      onModelPropertyChange('chat', propertyId, value)
-                    }
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div className="model-config-section">
-          <div className="model-config-section-header">
-            {trans.__('Auto-complete model')}
-          </div>
-          <div className="model-config-section-body">
-            <div className="model-config-section-row">
-              <div className="model-config-section-column">
-                <div>{trans.__('Provider')}</div>
-                <div
-                  title={lockedTip(
-                    trans,
-                    settingLocks.inline_completion_model_provider.locked
-                  )}
-                >
-                  <select
-                    className="jp-mod-styled"
-                    disabled={
-                      settingLocks.inline_completion_model_provider.locked
-                    }
-                    onChange={event =>
-                      updateModelOptionsForProvider(
-                        event.target.value,
-                        'inline-completion'
-                      )
-                    }
-                  >
-                    {llmProviders.map((provider: any, index: number) => (
-                      <option
-                        key={index}
-                        value={provider.id}
-                        selected={provider.id === inlineCompletionModelProvider}
-                      >
-                        {provider.name}
-                      </option>
-                    ))}
-                    <option
-                      key={-1}
-                      value="none"
-                      selected={
-                        inlineCompletionModelProvider === 'none' ||
-                        !llmProviders.find(
-                          provider =>
-                            provider.id === inlineCompletionModelProvider
-                        )
-                      }
-                    >
-                      {trans._p('model provider', 'None')}
-                    </option>
-                  </select>
-                </div>
-              </div>
-              {!['openai-compatible', 'litellm-compatible', 'none'].includes(
-                inlineCompletionModelProvider
-              ) && (
-                <div className="model-config-section-column">
-                  <div>{trans.__('Model')}</div>
-                  {![
-                    OPENAI_COMPATIBLE_INLINE_COMPLETION_MODEL_ID,
-                    LITELLM_COMPATIBLE_INLINE_COMPLETION_MODEL_ID
-                  ].includes(inlineCompletionModel) && (
-                    <div
-                      title={lockedTip(
-                        trans,
-                        settingLocks.inline_completion_model_id.locked
-                      )}
-                    >
-                      <select
-                        className="jp-mod-styled"
-                        disabled={
-                          settingLocks.inline_completion_model_id.locked
-                        }
-                        onChange={event =>
-                          setInlineCompletionModel(event.target.value)
-                        }
-                      >
-                        {inlineCompletionModels.map(
-                          (model: any, index: number) => (
-                            <option
-                              key={index}
-                              value={model.id}
-                              selected={model.id === inlineCompletionModel}
-                            >
-                              {model.name}
-                            </option>
-                          )
-                        )}
-                      </select>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="model-config-section-row">
-              <div className="model-config-section-column">
-                <ModelPropertyList
-                  properties={inlineCompletionModelProperties}
-                  providerId={inlineCompletionModelProvider}
-                  modelId={inlineCompletionModel}
-                  inputName="inline-completion-model-id-input"
-                  onPropertyChange={(propertyId, value) =>
-                    onModelPropertyChange(
-                      'inline-completion',
-                      propertyId,
-                      value
-                    )
-                  }
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="model-config-section-row" style={{ width: '50%' }}>
-          <div className="model-config-section-column">
-            <div
-              className="form-field-row"
-              style={{ paddingInlineStart: '10px' }}
-            >
-              <div className="form-field-description">
-                {trans.__('Auto-complete debouncer delay (ms)')}
-              </div>
-              <input
-                name="inline-completion-debouncer-delay-input"
-                placeholder={trans.__(
-                  'Auto-complete debouncer delay (milliseconds)'
-                )}
-                className="jp-mod-styled"
-                spellCheck={false}
-                value={inlineCompletionDebouncerDelay}
-                type="number"
-                onChange={event =>
-                  setInlineCompletionDebouncerDelay(Number(event.target.value))
-                }
-              />
-            </div>
-          </div>
-        </div>
-
-        {!isInClaudeCodeMode &&
-          (chatModelProvider === 'github-copilot' ||
-            inlineCompletionModelProvider === 'github-copilot') && (
-            <div className="model-config-section">
-              <div className="model-config-section-header access-token-config-header">
-                {trans.__('GitHub Copilot login')}{' '}
-                <a
-                  href="https://github.com/plmbr/notebook-intelligence/blob/main/README.md#remembering-github-copilot-login"
-                  target="_blank"
-                >
-                  {' '}
-                  <VscWarning
-                    className="access-token-warning"
-                    title={trans.__(
-                      'Click to learn more about security implications'
-                    )}
-                  />
-                </a>
-              </div>
-              <div className="model-config-section-body">
-                <div className="model-config-section-row">
-                  <div className="model-config-section-column">
-                    <label
-                      title={lockedTip(
-                        trans,
-                        featurePolicies.store_github_access_token.locked
-                      )}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checkedValue(
-                          featurePolicies.store_github_access_token,
-                          storeGitHubAccessToken
-                        )}
-                        disabled={
-                          featurePolicies.store_github_access_token.locked
-                        }
-                        onChange={event => {
-                          setStoreGitHubAccessToken(event.target.checked);
-                        }}
-                      />
-                      {trans.__('Remember my GitHub Copilot access token')}
-                    </label>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
 
         <div className="model-config-section">
           <div className="model-config-section-header">
@@ -1700,28 +1707,6 @@ function SettingsPanelComponentClaude(props: any) {
   const [claudeEnabled, setClaudeEnabled] = useState(
     nbiConfig.claudeSettings?.enabled === true
   );
-  const [chatModel, setChatModel] = useState(
-    nbiConfig.claudeSettings.chat_model ?? ClaudeModelType.Default
-  );
-  // Optional override for the inline chat popover, which calls the Anthropic
-  // API directly rather than going through the Claude Code CLI. Empty means
-  // "fall back to chat_model", which is what the backend resolves.
-  const [inlineChatModel, setInlineChatModel] = useState(
-    nbiConfig.claudeSettings.inline_chat_model ?? ClaudeModelType.Default
-  );
-  // Collapsed by default — it is an override on the Chat model above and most
-  // users never set it — but opened when one is already configured, so a
-  // non-default model is never hidden behind a closed disclosure.
-  const [inlineChatModelExpanded, setInlineChatModelExpanded] = useState(
-    inlineChatModel !== ClaudeModelType.Default
-  );
-  const [inlineCompletionModel, setInlineCompletionModel] = useState(
-    nbiConfig.claudeSettings.inline_completion_model ?? ClaudeModelType.Default
-  );
-  const [apiKey, setApiKey] = useState(nbiConfig.claudeSettings.api_key ?? '');
-  const [baseUrl, setBaseUrl] = useState(
-    nbiConfig.claudeSettings.base_url ?? ''
-  );
   const [settingSources, setSettingSources] = useState(
     nbiConfig.claudeSettings.setting_sources ?? []
   );
@@ -1737,16 +1722,11 @@ function SettingsPanelComponentClaude(props: any) {
   const [showTurnUsage, setShowTurnUsage] = useState(
     nbiConfig.claudeSettings.show_turn_usage ?? false
   );
-  const [claudeModels, setClaudeModels] = useState<IClaudeModelInfo[]>(
-    nbiConfig.claudeModels
-  );
-  const [loadingModels, setLoadingModels] = useState(false);
-  const { featurePolicies, settingLocks } = useNbiPolicies();
+  const { featurePolicies } = useNbiPolicies();
 
   useEffect(() => {
     const handler = () => {
       claudeSettingsRef.current = nbiConfig.claudeSettings;
-      setClaudeModels(nbiConfig.claudeModels);
       setRenderCount(renderCount => renderCount + 1);
     };
     NBIAPI.configChanged.connect(handler);
@@ -1755,27 +1735,10 @@ function SettingsPanelComponentClaude(props: any) {
     };
   }, []);
 
-  const refreshClaudeModels = async () => {
-    setLoadingModels(true);
-    try {
-      await NBIAPI.updateClaudeModelList();
-      const models = nbiConfig.claudeModels;
-      console.log('claude_models after refresh:', models);
-      setClaudeModels(models);
-    } finally {
-      setLoadingModels(false);
-    }
-  };
-
   const syncSettingsToServerState = () => {
     NBIAPI.setConfig({
       claude_settings: {
         enabled: claudeEnabled,
-        chat_model: chatModel,
-        inline_chat_model: inlineChatModel,
-        inline_completion_model: inlineCompletionModel,
-        api_key: apiKey,
-        base_url: baseUrl,
         setting_sources: settingSources,
         tools: tools,
         continue_conversation: continueConversation,
@@ -1788,11 +1751,6 @@ function SettingsPanelComponentClaude(props: any) {
     syncSettingsToServerState();
   }, [
     claudeEnabled,
-    chatModel,
-    inlineChatModel,
-    inlineCompletionModel,
-    apiKey,
-    baseUrl,
     settingSources,
     tools,
     continueConversation,
@@ -1844,215 +1802,6 @@ function SettingsPanelComponentClaude(props: any) {
                       setClaudeEnabled(!claudeEnabled);
                     }}
                   ></CheckBoxItem>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="model-config-section">
-          <div
-            className="model-config-section-header"
-            style={{ display: 'flex' }}
-          >
-            <div style={{ flexGrow: 1 }}>{trans.__('Models')}</div>
-            <div>
-              <button
-                className="jp-toast-button jp-mod-small jp-Button"
-                onClick={refreshClaudeModels}
-                disabled={loadingModels}
-              >
-                <div className="jp-Dialog-buttonLabel">
-                  {loadingModels ? trans.__('Loading...') : trans.__('Refresh')}
-                </div>
-              </button>
-            </div>
-          </div>
-          <div className="model-config-section-body">
-            <div className="model-config-section-row">
-              <div className="model-config-section-column">
-                <div id="nbi-claude-chat-model-label">
-                  {trans.__('Chat model')}
-                </div>
-                <div
-                  title={lockedTip(
-                    trans,
-                    settingLocks.claude_chat_model.locked
-                  )}
-                >
-                  <select
-                    className="jp-mod-styled"
-                    aria-labelledby="nbi-claude-chat-model-label"
-                    aria-describedby={
-                      settingLocks.claude_chat_model.locked
-                        ? 'nbi-claude-chat-model-lock-reason'
-                        : undefined
-                    }
-                    disabled={settingLocks.claude_chat_model.locked}
-                    value={chatModel}
-                    onChange={event => setChatModel(event.target.value)}
-                  >
-                    <option value={ClaudeModelType.Default}>
-                      {trans.__('Default (recommended)')}
-                    </option>
-                    {/* Placeholder for a persisted model id that hasn't
-                        landed in `claudeModels` yet (empty cache, no api
-                        key, mid-fetch). Rendered just after Default so
-                        the active value sits near the top of the list. */}
-                    {chatModel !== ClaudeModelType.Default &&
-                      !claudeModels.some(m => m.id === chatModel) && (
-                        <option key={chatModel} value={chatModel}>
-                          {chatModel}
-                        </option>
-                      )}
-                    {claudeModels.map(model => (
-                      <option key={model.id} value={model.id}>
-                        {model.name}
-                      </option>
-                    ))}
-                  </select>
-                  {settingLocks.claude_chat_model.locked && (
-                    <span
-                      id="nbi-claude-chat-model-lock-reason"
-                      className="nbi-sr-only"
-                    >
-                      {lockedTip(trans, true)}
-                    </span>
-                  )}
-                </div>
-                {/* Nested under Chat model because it overrides that value,
-                    and collapsed because most users never set it. Pinned by
-                    NBI_CLAUDE_INLINE_CHAT_MODEL. */}
-                <div
-                  className={`expandable-content nbi-sub-setting${
-                    inlineChatModelExpanded ? ' expanded' : ''
-                  }`}
-                >
-                  <button
-                    type="button"
-                    className="expandable-content-title"
-                    onClick={() =>
-                      setInlineChatModelExpanded(expanded => !expanded)
-                    }
-                    aria-expanded={inlineChatModelExpanded}
-                    aria-controls="nbi-claude-inline-chat-model-body"
-                  >
-                    <VscTriangleRight
-                      className="collapsed-icon"
-                      aria-hidden="true"
-                    />
-                    <VscTriangleDown
-                      className="expanded-icon"
-                      aria-hidden="true"
-                    />{' '}
-                    {trans.__('Inline chat model')}
-                  </button>
-                  <div
-                    id="nbi-claude-inline-chat-model-body"
-                    className="nbi-sub-setting-body"
-                  >
-                    <div
-                      title={lockedTip(
-                        trans,
-                        settingLocks.claude_inline_chat_model.locked
-                      )}
-                    >
-                      <select
-                        className="jp-mod-styled"
-                        aria-label={trans.__('Inline chat model')}
-                        disabled={settingLocks.claude_inline_chat_model.locked}
-                        value={inlineChatModel}
-                        onChange={event =>
-                          setInlineChatModel(event.target.value)
-                        }
-                      >
-                        <option value={ClaudeModelType.Default}>
-                          {trans.__('Inherit from chat model')}
-                        </option>
-                        {/* Same placeholder rule as the Chat model dropdown. */}
-                        {inlineChatModel !== ClaudeModelType.Default &&
-                          !claudeModels.some(m => m.id === inlineChatModel) && (
-                            <option
-                              key={inlineChatModel}
-                              value={inlineChatModel}
-                            >
-                              {inlineChatModel}
-                            </option>
-                          )}
-                        {claudeModels.map(model => (
-                          <option key={model.id} value={model.id}>
-                            {model.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div className="model-config-section-column">
-                <div id="nbi-claude-inline-model-label">
-                  {trans.__('Auto-complete model')}
-                </div>
-                <div
-                  title={lockedTip(
-                    trans,
-                    settingLocks.claude_inline_completion_model.locked
-                  )}
-                >
-                  <select
-                    className="jp-mod-styled"
-                    aria-labelledby="nbi-claude-inline-model-label"
-                    aria-describedby={
-                      settingLocks.claude_inline_completion_model.locked
-                        ? 'nbi-claude-inline-model-lock-reason'
-                        : undefined
-                    }
-                    disabled={
-                      settingLocks.claude_inline_completion_model.locked
-                    }
-                    value={inlineCompletionModel}
-                    onChange={event =>
-                      setInlineCompletionModel(event.target.value)
-                    }
-                  >
-                    <option value={ClaudeModelType.None}>
-                      {trans._p('model', 'None')}
-                    </option>
-                    <option value={ClaudeModelType.Inherit}>
-                      {trans.__('Inherit from general settings')}
-                    </option>
-                    <option value={ClaudeModelType.Default}>
-                      {trans.__('Default (recommended)')}
-                    </option>
-                    {![
-                      ClaudeModelType.None,
-                      ClaudeModelType.Inherit,
-                      ClaudeModelType.Default
-                    ].includes(inlineCompletionModel as ClaudeModelType) &&
-                      !claudeModels.some(
-                        m => m.id === inlineCompletionModel
-                      ) && (
-                        <option
-                          key={inlineCompletionModel}
-                          value={inlineCompletionModel}
-                        >
-                          {inlineCompletionModel}
-                        </option>
-                      )}
-                    {claudeModels.map(model => (
-                      <option key={model.id} value={model.id}>
-                        {model.name}
-                      </option>
-                    ))}
-                  </select>
-                  {settingLocks.claude_inline_completion_model.locked && (
-                    <span
-                      id="nbi-claude-inline-model-lock-reason"
-                      className="nbi-sr-only"
-                    >
-                      {lockedTip(trans, true)}
-                    </span>
-                  )}
                 </div>
               </div>
             </div>
@@ -2243,59 +1992,338 @@ function SettingsPanelComponentClaude(props: any) {
             </div>
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
 
-        <div className="model-config-section">
-          <div className="model-config-section-header">
-            {trans.__('Claude account')}
+function SettingsPanelComponentClaudeModels() {
+  const trans = useTrans();
+  const nbiConfig = NBIAPI.config;
+  const [chatModel, setChatModel] = useState(
+    nbiConfig.claudeSettings.chat_model ?? ClaudeModelType.Default
+  );
+  // Optional override for the inline chat popover, which calls the Anthropic
+  // API directly rather than going through the Claude Code CLI. Empty means
+  // "fall back to chat_model", which is what the backend resolves.
+  const [inlineChatModel, setInlineChatModel] = useState(
+    nbiConfig.claudeSettings.inline_chat_model ?? ClaudeModelType.Default
+  );
+  // Collapsed by default, but opened when one is already configured so a
+  // non-default model is never hidden behind a closed disclosure.
+  const [inlineChatModelExpanded, setInlineChatModelExpanded] = useState(
+    inlineChatModel !== ClaudeModelType.Default
+  );
+  const [inlineCompletionModel, setInlineCompletionModel] = useState(
+    nbiConfig.claudeSettings.inline_completion_model ?? ClaudeModelType.Default
+  );
+  const [apiKey, setApiKey] = useState(nbiConfig.claudeSettings.api_key ?? '');
+  const [baseUrl, setBaseUrl] = useState(
+    nbiConfig.claudeSettings.base_url ?? ''
+  );
+  const [claudeModels, setClaudeModels] = useState<IClaudeModelInfo[]>(
+    nbiConfig.claudeModels
+  );
+  const [loadingModels, setLoadingModels] = useState(false);
+  const { settingLocks } = useNbiPolicies();
+
+  useEffect(() => {
+    const handler = () => setClaudeModels(nbiConfig.claudeModels);
+    NBIAPI.configChanged.connect(handler);
+    return () => {
+      NBIAPI.configChanged.disconnect(handler);
+    };
+  }, []);
+
+  const refreshClaudeModels = async () => {
+    setLoadingModels(true);
+    try {
+      await NBIAPI.updateClaudeModelList();
+      setClaudeModels(nbiConfig.claudeModels);
+    } finally {
+      setLoadingModels(false);
+    }
+  };
+
+  // The server merges claude_settings onto the stored value, so this leaves
+  // the Claude tab's own keys alone.
+  useEffect(() => {
+    NBIAPI.setConfig({
+      claude_settings: {
+        chat_model: chatModel,
+        inline_chat_model: inlineChatModel,
+        inline_completion_model: inlineCompletionModel,
+        api_key: apiKey,
+        base_url: baseUrl
+      }
+    });
+  }, [chatModel, inlineChatModel, inlineCompletionModel, apiKey, baseUrl]);
+
+  return (
+    <>
+      <div className="model-config-section">
+        <div
+          className="model-config-section-header"
+          style={{ display: 'flex' }}
+        >
+          <div style={{ flexGrow: 1 }}>{trans.__('Models')}</div>
+          <div>
+            <button
+              className="jp-toast-button jp-mod-small jp-Button"
+              onClick={refreshClaudeModels}
+              disabled={loadingModels}
+            >
+              <div className="jp-Dialog-buttonLabel">
+                {loadingModels ? trans.__('Loading...') : trans.__('Refresh')}
+              </div>
+            </button>
           </div>
-          <div className="model-config-section-body">
-            <div className="model-config-section-row">
-              <div className="model-config-section-column">
-                <div className="form-field-row">
-                  <div className="form-field-description">
-                    {optionalLabel(trans, trans.__('API Key'))}
-                  </div>
-                  <input
-                    name="chat-model-id-input"
-                    placeholder={
-                      settingLocks.claude_api_key.locked
-                        ? lockedByEnvironmentTip(trans, 'ANTHROPIC_API_KEY')
-                        : trans.__('API Key')
-                    }
-                    className="jp-mod-styled"
-                    spellCheck={false}
-                    value={settingLocks.claude_api_key.locked ? '' : apiKey}
-                    disabled={settingLocks.claude_api_key.locked}
-                    title={lockedTip(trans, settingLocks.claude_api_key.locked)}
-                    onChange={event => setApiKey(event.target.value)}
+        </div>
+        <div className="model-config-section-body">
+          <div className="model-config-section-row">
+            <div className="model-config-section-column">
+              <div id="nbi-claude-chat-model-label">
+                {trans.__('Chat model')}
+              </div>
+              <div
+                title={lockedTip(trans, settingLocks.claude_chat_model.locked)}
+              >
+                <select
+                  className="jp-mod-styled"
+                  aria-labelledby="nbi-claude-chat-model-label"
+                  aria-describedby={
+                    settingLocks.claude_chat_model.locked
+                      ? 'nbi-claude-chat-model-lock-reason'
+                      : undefined
+                  }
+                  disabled={settingLocks.claude_chat_model.locked}
+                  value={chatModel}
+                  onChange={event => setChatModel(event.target.value)}
+                >
+                  <option value={ClaudeModelType.Default}>
+                    {trans.__('Default (recommended)')}
+                  </option>
+                  {/* Placeholder for a persisted model id that hasn't
+                        landed in `claudeModels` yet (empty cache, no api
+                        key, mid-fetch). Rendered just after Default so
+                        the active value sits near the top of the list. */}
+                  {chatModel !== ClaudeModelType.Default &&
+                    !claudeModels.some(m => m.id === chatModel) && (
+                      <option key={chatModel} value={chatModel}>
+                        {chatModel}
+                      </option>
+                    )}
+                  {claudeModels.map(model => (
+                    <option key={model.id} value={model.id}>
+                      {model.name}
+                    </option>
+                  ))}
+                </select>
+                {settingLocks.claude_chat_model.locked && (
+                  <span
+                    id="nbi-claude-chat-model-lock-reason"
+                    className="nbi-sr-only"
+                  >
+                    {lockedTip(trans, true)}
+                  </span>
+                )}
+              </div>
+              {/* Nested under Chat model because it overrides that value,
+                    and collapsed because most users never set it. Pinned by
+                    NBI_CLAUDE_INLINE_CHAT_MODEL. */}
+              <div
+                className={`expandable-content nbi-sub-setting${
+                  inlineChatModelExpanded ? ' expanded' : ''
+                }`}
+              >
+                <button
+                  type="button"
+                  className="expandable-content-title"
+                  onClick={() =>
+                    setInlineChatModelExpanded(expanded => !expanded)
+                  }
+                  aria-expanded={inlineChatModelExpanded}
+                  aria-controls="nbi-claude-inline-chat-model-body"
+                >
+                  <VscTriangleRight
+                    className="collapsed-icon"
+                    aria-hidden="true"
                   />
-                </div>
-                <div className="form-field-row">
-                  <div className="form-field-description">
-                    {optionalLabel(trans, trans.__('Base URL'))}
-                  </div>
-                  <input
-                    name="chat-model-id-input"
-                    placeholder={
-                      settingLocks.claude_base_url.locked
-                        ? lockedByEnvironmentTip(trans, 'ANTHROPIC_BASE_URL')
-                        : 'https://api.anthropic.com'
-                    }
-                    className="jp-mod-styled"
-                    spellCheck={false}
-                    value={baseUrl}
-                    disabled={settingLocks.claude_base_url.locked}
+                  <VscTriangleDown
+                    className="expanded-icon"
+                    aria-hidden="true"
+                  />{' '}
+                  {trans.__('Inline chat model')}
+                </button>
+                <div
+                  id="nbi-claude-inline-chat-model-body"
+                  className="nbi-sub-setting-body"
+                >
+                  <div
                     title={lockedTip(
                       trans,
-                      settingLocks.claude_base_url.locked
+                      settingLocks.claude_inline_chat_model.locked
                     )}
-                    onChange={event => setBaseUrl(event.target.value)}
-                  />
+                  >
+                    <select
+                      className="jp-mod-styled"
+                      aria-label={trans.__('Inline chat model')}
+                      disabled={settingLocks.claude_inline_chat_model.locked}
+                      value={inlineChatModel}
+                      onChange={event => setInlineChatModel(event.target.value)}
+                    >
+                      <option value={ClaudeModelType.Default}>
+                        {trans.__('Inherit from chat model')}
+                      </option>
+                      {/* Same placeholder rule as the Chat model dropdown. */}
+                      {inlineChatModel !== ClaudeModelType.Default &&
+                        !claudeModels.some(m => m.id === inlineChatModel) && (
+                          <option key={inlineChatModel} value={inlineChatModel}>
+                            {inlineChatModel}
+                          </option>
+                        )}
+                      {claudeModels.map(model => (
+                        <option key={model.id} value={model.id}>
+                          {model.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
+              </div>
+            </div>
+            <div className="model-config-section-column">
+              <div id="nbi-claude-inline-model-label">
+                {trans.__('Auto-complete model')}
+              </div>
+              <div
+                title={lockedTip(
+                  trans,
+                  settingLocks.claude_inline_completion_model.locked
+                )}
+              >
+                <select
+                  className="jp-mod-styled"
+                  aria-labelledby="nbi-claude-inline-model-label"
+                  aria-describedby={
+                    settingLocks.claude_inline_completion_model.locked
+                      ? 'nbi-claude-inline-model-lock-reason'
+                      : undefined
+                  }
+                  disabled={settingLocks.claude_inline_completion_model.locked}
+                  value={inlineCompletionModel}
+                  onChange={event =>
+                    setInlineCompletionModel(event.target.value)
+                  }
+                >
+                  <option value={ClaudeModelType.None}>
+                    {trans._p('model', 'None')}
+                  </option>
+                  <option value={ClaudeModelType.Inherit}>
+                    {trans.__('Inherit from general settings')}
+                  </option>
+                  <option value={ClaudeModelType.Default}>
+                    {trans.__('Default (recommended)')}
+                  </option>
+                  {![
+                    ClaudeModelType.None,
+                    ClaudeModelType.Inherit,
+                    ClaudeModelType.Default
+                  ].includes(inlineCompletionModel as ClaudeModelType) &&
+                    !claudeModels.some(m => m.id === inlineCompletionModel) && (
+                      <option
+                        key={inlineCompletionModel}
+                        value={inlineCompletionModel}
+                      >
+                        {inlineCompletionModel}
+                      </option>
+                    )}
+                  {claudeModels.map(model => (
+                    <option key={model.id} value={model.id}>
+                      {model.name}
+                    </option>
+                  ))}
+                </select>
+                {settingLocks.claude_inline_completion_model.locked && (
+                  <span
+                    id="nbi-claude-inline-model-lock-reason"
+                    className="nbi-sr-only"
+                  >
+                    {lockedTip(trans, true)}
+                  </span>
+                )}
               </div>
             </div>
           </div>
         </div>
+      </div>
+
+      <div className="model-config-section">
+        <div className="model-config-section-header">
+          {trans.__('Claude account')}
+        </div>
+        <div className="model-config-section-body">
+          <div className="model-config-section-row">
+            <div className="model-config-section-column">
+              <div className="form-field-row">
+                <div className="form-field-description">
+                  {optionalLabel(trans, trans.__('API Key'))}
+                </div>
+                <input
+                  name="chat-model-id-input"
+                  placeholder={
+                    settingLocks.claude_api_key.locked
+                      ? lockedByEnvironmentTip(trans, 'ANTHROPIC_API_KEY')
+                      : trans.__('API Key')
+                  }
+                  className="jp-mod-styled"
+                  spellCheck={false}
+                  value={settingLocks.claude_api_key.locked ? '' : apiKey}
+                  disabled={settingLocks.claude_api_key.locked}
+                  title={lockedTip(trans, settingLocks.claude_api_key.locked)}
+                  onChange={event => setApiKey(event.target.value)}
+                />
+              </div>
+              <div className="form-field-row">
+                <div className="form-field-description">
+                  {optionalLabel(trans, trans.__('Base URL'))}
+                </div>
+                <input
+                  name="chat-model-id-input"
+                  placeholder={
+                    settingLocks.claude_base_url.locked
+                      ? lockedByEnvironmentTip(trans, 'ANTHROPIC_BASE_URL')
+                      : 'https://api.anthropic.com'
+                  }
+                  className="jp-mod-styled"
+                  spellCheck={false}
+                  value={baseUrl}
+                  disabled={settingLocks.claude_base_url.locked}
+                  title={lockedTip(trans, settingLocks.claude_base_url.locked)}
+                  onChange={event => setBaseUrl(event.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function SettingsPanelComponentModels(props: any) {
+  // Applying a saved setup rewrites the config; remounting the pickers makes
+  // them show it instead of holding (and later re-saving) their old values.
+  const [generation, setGeneration] = useState(0);
+  return (
+    <div className="config-dialog">
+      <div className="config-dialog-body">
+        <SettingsPanelComponentNativeModels
+          key={`native-${generation}`}
+          onSave={props.onSave}
+        />
+        <SettingsPanelComponentClaudeModels key={`claude-${generation}`} />
+        <ModelSetups onApplied={() => setGeneration(g => g + 1)} />
       </div>
     </div>
   );

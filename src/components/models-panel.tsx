@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { IClaudeEndpoint, IModelProfile, NBIAPI } from '../api';
 import { useTrans } from '../i18n';
 
@@ -10,17 +10,13 @@ const CLAUDE_ENDPOINT_KEYS: (keyof IClaudeEndpoint)[] = [
   'inline_completion_model'
 ];
 
-function currentClaudeEndpoint(): IClaudeEndpoint {
-  const claude = NBIAPI.config.claudeSettings ?? {};
+function snapshotProfile(): IModelProfile {
+  const config = NBIAPI.config;
+  const claude = config.claudeSettings ?? {};
   const endpoint = {} as IClaudeEndpoint;
   for (const key of CLAUDE_ENDPOINT_KEYS) {
     endpoint[key] = claude[key] ?? '';
   }
-  return endpoint;
-}
-
-function snapshotProfile(endpoint: IClaudeEndpoint): IModelProfile {
-  const config = NBIAPI.config;
   return {
     chat_model: config.chatModel,
     inline_completion_model: config.inlineCompletionModel,
@@ -53,25 +49,14 @@ function endpointHost(baseUrl: string): string {
   }
 }
 
-export function SettingsPanelComponentModels(): JSX.Element {
+export function ModelSetups(props: { onApplied: () => void }): JSX.Element {
   const trans = useTrans();
   const [profiles, setProfiles] = useState<Record<string, IModelProfile>>(
     NBIAPI.config.modelConfigProfiles
   );
-  const [endpoint, setEndpoint] = useState<IClaudeEndpoint>(
-    currentClaudeEndpoint
-  );
   const [selected, setSelected] = useState('');
   const [newName, setNewName] = useState('');
   const [status, setStatus] = useState('');
-
-  // Claude mode runs any model the endpoint serves, so these are free text;
-  // the Anthropic catalogue only seeds suggestions.
-  const modelSuggestions = NBIAPI.config.claudeModels;
-
-  useEffect(() => {
-    NBIAPI.setConfig({ claude_settings: endpoint });
-  }, [endpoint]);
 
   const names = Object.keys(profiles).sort();
   const selectedProfile = profiles[selected];
@@ -83,7 +68,7 @@ export function SettingsPanelComponentModels(): JSX.Element {
 
   const handleSave = async () => {
     const name = newName.trim();
-    await persist({ ...profiles, [name]: snapshotProfile(endpoint) });
+    await persist({ ...profiles, [name]: snapshotProfile() });
     setSelected(name);
     setNewName('');
     setStatus(trans.__('Saved "%1".', name));
@@ -91,7 +76,7 @@ export function SettingsPanelComponentModels(): JSX.Element {
 
   const handleApply = async () => {
     await applyProfile(selectedProfile);
-    setEndpoint(selectedProfile.claude_settings);
+    props.onApplied();
     setStatus(trans.__('Applied "%1".', selected));
   };
 
@@ -104,215 +89,100 @@ export function SettingsPanelComponentModels(): JSX.Element {
   };
 
   return (
-    <div className="config-dialog">
-      <div className="config-dialog-body">
-        <div className="model-config-section">
-          <div className="model-config-section-header">
-            {trans.__('Claude models')}
-          </div>
-          <div className="model-config-section-body">
-            <div className="model-config-section-row">
-              {trans.__(
-                'Point Claude mode at any Anthropic-compatible endpoint and type the model ids it serves, for example GLM or DeepSeek.'
-              )}
-            </div>
-            <div className="model-config-section-row">
-              <div className="model-config-section-column">
-                <label htmlFor="nbi-claude-base-url">
-                  {trans.__('Base URL (optional)')}
-                </label>
-                <input
-                  id="nbi-claude-base-url"
-                  type="text"
-                  className="jp-mod-styled"
-                  value={endpoint.base_url}
-                  placeholder={trans.__('Default')}
-                  onChange={event =>
-                    setEndpoint({ ...endpoint, base_url: event.target.value })
-                  }
-                />
-              </div>
-            </div>
-            <div className="model-config-section-row">
-              <div className="model-config-section-column">
-                <label htmlFor="nbi-claude-api-key">
-                  {trans.__('API key')}
-                </label>
-                <input
-                  id="nbi-claude-api-key"
-                  type="password"
-                  className="jp-mod-styled"
-                  value={endpoint.api_key}
-                  placeholder={trans.__('Default')}
-                  onChange={event =>
-                    setEndpoint({ ...endpoint, api_key: event.target.value })
-                  }
-                />
-              </div>
-            </div>
-            <div className="model-config-section-row">
-              <div className="model-config-section-column">
-                <label htmlFor="nbi-claude-chat-model">
-                  {trans.__('Chat model')}
-                </label>
-                <input
-                  id="nbi-claude-chat-model"
-                  type="text"
-                  className="jp-mod-styled"
-                  list="nbi-claude-model-suggestions"
-                  value={endpoint.chat_model}
-                  placeholder={trans.__('Default')}
-                  onChange={event =>
-                    setEndpoint({ ...endpoint, chat_model: event.target.value })
-                  }
-                />
-              </div>
-            </div>
-            <div className="model-config-section-row">
-              <div className="model-config-section-column">
-                <label htmlFor="nbi-claude-inline-chat-model">
-                  {trans.__('Inline chat model')}
-                </label>
-                <input
-                  id="nbi-claude-inline-chat-model"
-                  type="text"
-                  className="jp-mod-styled"
-                  list="nbi-claude-model-suggestions"
-                  value={endpoint.inline_chat_model}
-                  placeholder={trans.__('Default')}
-                  onChange={event =>
-                    setEndpoint({
-                      ...endpoint,
-                      inline_chat_model: event.target.value
-                    })
-                  }
-                />
-              </div>
-            </div>
-            <div className="model-config-section-row">
-              <div className="model-config-section-column">
-                <label htmlFor="nbi-claude-inline-completion-model">
-                  {trans.__('Auto-complete model')}
-                </label>
-                <input
-                  id="nbi-claude-inline-completion-model"
-                  type="text"
-                  className="jp-mod-styled"
-                  list="nbi-claude-model-suggestions"
-                  value={endpoint.inline_completion_model}
-                  placeholder={trans.__('Default')}
-                  onChange={event =>
-                    setEndpoint({
-                      ...endpoint,
-                      inline_completion_model: event.target.value
-                    })
-                  }
-                />
-              </div>
-            </div>
-            <datalist id="nbi-claude-model-suggestions">
-              {modelSuggestions.map(model => (
-                <option key={model.id} value={model.id}>
-                  {model.name}
-                </option>
-              ))}
-            </datalist>
-          </div>
+    <>
+      <div className="model-config-section">
+        <div className="model-config-section-header">
+          {trans.__('Saved model setups')}
         </div>
-        <div className="model-config-section">
-          <div className="model-config-section-header">
-            {trans.__('Saved model setups')}
+        <div className="model-config-section-body">
+          <div className="model-config-section-row">
+            {trans.__(
+              'A setup stores the General chat and auto-complete models and the Claude endpoint (base URL, API key and model ids). Applying one switches all of them at once.'
+            )}
           </div>
-          <div className="model-config-section-body">
+          <div className="model-config-section-row">
+            <div className="model-config-section-column">
+              <label htmlFor="nbi-model-profile-select">
+                {trans.__('Setup')}
+              </label>
+              <select
+                id="nbi-model-profile-select"
+                className="jp-mod-styled"
+                value={selected}
+                onChange={event => setSelected(event.target.value)}
+              >
+                <option value="">{trans._p('profile', 'None')}</option>
+                {names.map(name => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="model-config-section-column">
+              <div>&nbsp;</div>
+              <button
+                type="button"
+                className="jp-mod-styled jp-mod-accept"
+                disabled={!selectedProfile}
+                onClick={() => void handleApply()}
+              >
+                {trans.__('Apply')}
+              </button>
+            </div>
+            <div className="model-config-section-column">
+              <div>&nbsp;</div>
+              <button
+                type="button"
+                className="jp-mod-styled jp-mod-reject"
+                disabled={!selectedProfile}
+                onClick={() => void handleDelete()}
+              >
+                {trans.__('Delete')}
+              </button>
+            </div>
+          </div>
+          {selectedProfile?.claude_settings && (
             <div className="model-config-section-row">
               {trans.__(
-                'A setup stores the General chat and auto-complete models and the Claude endpoint (base URL, API key and model ids). Applying one switches all of them at once.'
+                'Claude: %1 on %2',
+                selectedProfile.claude_settings.chat_model ||
+                  trans._p('profile', 'default model'),
+                endpointHost(selectedProfile.claude_settings.base_url) ||
+                  trans._p('profile', 'default endpoint')
               )}
             </div>
-            <div className="model-config-section-row">
-              <div className="model-config-section-column">
-                <label htmlFor="nbi-model-profile-select">
-                  {trans.__('Setup')}
-                </label>
-                <select
-                  id="nbi-model-profile-select"
-                  className="jp-mod-styled"
-                  value={selected}
-                  onChange={event => setSelected(event.target.value)}
-                >
-                  <option value="">{trans._p('profile', 'None')}</option>
-                  {names.map(name => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="model-config-section-column">
-                <div>&nbsp;</div>
-                <button
-                  type="button"
-                  className="jp-mod-styled jp-mod-accept"
-                  disabled={!selectedProfile}
-                  onClick={() => void handleApply()}
-                >
-                  {trans.__('Apply')}
-                </button>
-              </div>
-              <div className="model-config-section-column">
-                <div>&nbsp;</div>
-                <button
-                  type="button"
-                  className="jp-mod-styled jp-mod-reject"
-                  disabled={!selectedProfile}
-                  onClick={() => void handleDelete()}
-                >
-                  {trans.__('Delete')}
-                </button>
-              </div>
+          )}
+          <div className="model-config-section-row">
+            <div className="model-config-section-column">
+              <label htmlFor="nbi-model-profile-name">
+                {trans.__('Save current settings as')}
+              </label>
+              <input
+                id="nbi-model-profile-name"
+                className="jp-mod-styled"
+                value={newName}
+                placeholder={trans.__('Setup name')}
+                onChange={event => setNewName(event.target.value)}
+              />
             </div>
-            {selectedProfile && (
-              <div className="model-config-section-row">
-                {trans.__(
-                  'Claude: %1 on %2',
-                  selectedProfile.claude_settings.chat_model ||
-                    trans._p('profile', 'default model'),
-                  endpointHost(selectedProfile.claude_settings.base_url) ||
-                    trans._p('profile', 'default endpoint')
-                )}
-              </div>
-            )}
-            <div className="model-config-section-row">
-              <div className="model-config-section-column">
-                <label htmlFor="nbi-model-profile-name">
-                  {trans.__('Save current settings as')}
-                </label>
-                <input
-                  id="nbi-model-profile-name"
-                  className="jp-mod-styled"
-                  value={newName}
-                  placeholder={trans.__('Setup name')}
-                  onChange={event => setNewName(event.target.value)}
-                />
-              </div>
-              <div className="model-config-section-column">
-                <div>&nbsp;</div>
-                <button
-                  type="button"
-                  className="jp-mod-styled jp-mod-accept"
-                  disabled={!newName.trim()}
-                  onClick={() => void handleSave()}
-                >
-                  {trans.__('Save')}
-                </button>
-              </div>
+            <div className="model-config-section-column">
+              <div>&nbsp;</div>
+              <button
+                type="button"
+                className="jp-mod-styled jp-mod-accept"
+                disabled={!newName.trim()}
+                onClick={() => void handleSave()}
+              >
+                {trans.__('Save')}
+              </button>
             </div>
-            <div className="model-config-section-row" role="status">
-              {status}
-            </div>
+          </div>
+          <div className="model-config-section-row" role="status">
+            {status}
           </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }

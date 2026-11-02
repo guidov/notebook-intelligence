@@ -344,7 +344,9 @@ export interface IModelProfile {
   chat_model: IModelSelection;
   inline_completion_model: IModelSelection;
   inline_completion_debouncer_delay: number;
-  claude_settings: IClaudeEndpoint;
+  // Absent on setups saved before they captured the Claude endpoint; applying
+  // one of those leaves the current Claude settings alone.
+  claude_settings?: IClaudeEndpoint;
 }
 
 export type AgyMode = 'plan' | 'accept-edits' | 'auto';
