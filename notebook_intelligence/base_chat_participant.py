@@ -10,7 +10,7 @@ import base64
 import logging
 from notebook_intelligence.built_in_toolsets import built_in_toolsets
 from notebook_intelligence.chat_history_budget import budget_chat_messages
-from notebook_intelligence.notebook_outline import format_notebook_outline
+from notebook_intelligence.notebook_outline import fetch_notebook_outline, format_notebook_outline
 from notebook_intelligence.rule_injector import RuleInjector
 
 from notebook_intelligence.util import extract_llm_generated_code
@@ -549,7 +549,7 @@ class BaseChatParticipant(ChatParticipant):
 
     @staticmethod
     async def _notebook_outline_prompt(response: ChatResponse) -> str:
-        outline = await response.run_ui_command('notebook-intelligence:get-notebook-outline', {})
+        outline = await fetch_notebook_outline(response)
         return format_notebook_outline(outline) + "\n" if outline else ""
 
     async def handle_ask_mode_chat_request(self, request: ChatRequest, response: ChatResponse, options: dict = {}) -> None:

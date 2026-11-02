@@ -8,9 +8,14 @@ outputs because cells are untrusted: a notebook from somewhere else can contain
 text written to steer the model.
 """
 
+import logging
 import secrets
+from typing import Optional
 
+from notebook_intelligence.api import ChatResponse
 from notebook_intelligence.cell_output import _neutralize_close_tag
+
+log = logging.getLogger(__name__)
 
 NOTEBOOK_CELL_TYPES = ("code", "markdown", "raw")
 
@@ -23,6 +28,21 @@ def _shortened(text: str, limit: int) -> str:
     if len(text) <= limit:
         return text
     return f"{text[:limit]}\n[{len(text) - limit} more characters]"
+
+
+async def fetch_notebook_outline(response: ChatResponse) -> Optional[dict]:
+    """The focused notebook's outline, or None when there is no notebook to read.
+
+    The chat sidebar answers every UI command with ``result || 'void'``, so "no
+    notebook focused" arrives as the string ``'void'``, and a refused or failed
+    command as an error string. Neither is an outline.
+    """
+    result = await response.run_ui_command('notebook-intelligence:get-notebook-outline', {})
+    if isinstance(result, dict):
+        return result
+    if result != "void":
+        log.warning("Could not read the notebook outline: %s", result)
+    return None
 
 
 def format_notebook_outline(outline: dict) -> str:

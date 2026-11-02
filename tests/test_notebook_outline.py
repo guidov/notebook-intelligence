@@ -5,10 +5,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import notebook_intelligence.built_in_toolsets as toolsets
+from notebook_intelligence.base_chat_participant import BaseChatParticipant
 from notebook_intelligence.notebook_outline import (
     MAX_OUTLINE_CHARS,
     MAX_OUTPUT_CHARS,
     MAX_SOURCE_CHARS,
+    fetch_notebook_outline,
     format_notebook_outline,
 )
 
@@ -122,7 +124,7 @@ class TestRunCell:
 
 
 def test_outline_tool_handles_no_open_notebook():
-    result, _ = _call(toolsets.get_notebook_outline, [None])
+    result, _ = _call(toolsets.get_notebook_outline, ["void"])
     assert result == "No notebook is open."
 
 
@@ -147,3 +149,33 @@ class TestFinishWalkthroughStep:
     def test_is_available_whenever_cells_can_be_run(self):
         names = [tool.name for tool in toolsets.built_in_toolsets[toolsets.BuiltinToolset.NotebookExecute].tools]
         assert "finish_walkthrough_step" in names
+
+
+class TestFetchNotebookOutline:
+    """The sidebar replies ``result || 'void'``, so a null outline arrives as a string."""
+
+    def _fetch(self, result):
+        response = SimpleNamespace(run_ui_command=AsyncMock(return_value=result))
+        return asyncio.run(fetch_notebook_outline(response))
+
+    def test_returns_a_real_outline(self):
+        outline = _outline(("code", "x", ""))
+        assert self._fetch(outline) is outline
+
+    def test_no_notebook_focused_is_none(self):
+        assert self._fetch("void") is None
+
+    def test_a_refused_command_is_none_and_logged(self, caplog):
+        refusal = "Error executing command: not an allowed UI command"
+        assert self._fetch(refusal) is None
+        assert refusal in caplog.text
+
+
+def test_system_prompt_is_empty_with_no_notebook_focused():
+    response = SimpleNamespace(run_ui_command=AsyncMock(return_value="void"))
+    assert asyncio.run(BaseChatParticipant._notebook_outline_prompt(response)) == ""
+
+
+def test_add_raw_cell_reports_no_open_notebook():
+    result, _ = _call(toolsets.add_raw_cell, ["void"], source="R")
+    assert result == "Error: no notebook is open"

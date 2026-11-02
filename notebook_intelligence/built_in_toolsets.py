@@ -2,7 +2,7 @@
 
 from time import time
 import json
-from notebook_intelligence.notebook_outline import NOTEBOOK_CELL_TYPES, format_notebook_outline
+from notebook_intelligence.notebook_outline import NOTEBOOK_CELL_TYPES, fetch_notebook_outline, format_notebook_outline
 from notebook_intelligence.api import ChatResponse, MarkdownPartData, Toolset
 import logging
 import notebook_intelligence.api as nbapi
@@ -351,7 +351,7 @@ async def add_raw_cell(source: str, **args) -> str:
         source: Raw text
     """
     response = args["response"]
-    outline = await response.run_ui_command('notebook-intelligence:get-notebook-outline', {})
+    outline = await fetch_notebook_outline(response)
     if not outline:
         return "Error: no notebook is open"
     cells = outline["cells"]
@@ -384,7 +384,7 @@ async def get_notebook_outline(**args) -> str:
     return them in full.
     """
     response = args["response"]
-    outline = await response.run_ui_command('notebook-intelligence:get-notebook-outline', {})
+    outline = await fetch_notebook_outline(response)
     return format_notebook_outline(outline) if outline else "No notebook is open."
 
 @nbapi.auto_approve
