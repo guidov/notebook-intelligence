@@ -44,6 +44,8 @@ INLINE_CHAT_SYSTEM_PROMPT = """You are an assistant that generates code for '{la
 INLINE_CHAT_EXISTING_CODE_INSTRUCTION = " Update the existing code section and return a modified version. Don't just return the update, recreate the existing code section with the update."
 
 
+MODEL_IDENTITY_PROMPT = "You are running as the {model_name} model. If asked which model you are, say that, and do not claim to be any other model.\n"
+
 class Prompts:
     @staticmethod
     def generic_chat_prompt(model_provider: str, model_name: str) -> str:

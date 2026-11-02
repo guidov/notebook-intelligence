@@ -5,7 +5,7 @@ from typing import Union
 import json
 from notebook_intelligence import i18n
 from notebook_intelligence.api import BuiltinToolset, ChatCommand, ChatParticipant, ChatRequest, ChatResponse, MarkdownData, ProgressData, Tool, ToolPreInvokeResponse
-from notebook_intelligence.prompts import Prompts
+from notebook_intelligence.prompts import MODEL_IDENTITY_PROMPT, Prompts
 import base64
 import logging
 from notebook_intelligence.built_in_toolsets import built_in_toolsets
@@ -509,9 +509,11 @@ class BaseChatParticipant(ChatParticipant):
         if request.chat_mode.id == "ask":
             return await self.handle_ask_mode_chat_request(request, response, options)
         elif request.chat_mode.id == "agent":
-            system_prompt = ""
+            # Discuss mode names the model through chat_prompt. Without this,
+            # models given only the tool instructions guess who they are.
+            system_prompt = MODEL_IDENTITY_PROMPT.format(model_name=request.host.chat_model.name)
             if len(self.tools) > 0:
-                system_prompt = "Try to answer the question with a tool first. If the tool you use has default values for parameters and user didn't provide a value for those, make sure to set the default value for the parameter.\n\n"
+                system_prompt += "Try to answer the question with a tool first. If the tool you use has default values for parameters and user didn't provide a value for those, make sure to set the default value for the parameter.\n\n"
 
             for toolset in request.tool_selection.built_in_toolsets:
                 built_in_toolset = built_in_toolsets[toolset]

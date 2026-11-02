@@ -444,3 +444,27 @@ class TestBaseChatParticipantIntegration:
     def test_get_tool_by_name_returns_kernel_listing_tool(self):
         tool = BaseChatParticipant.get_tool_by_name("list_available_notebook_kernels")
         assert isinstance(tool, ListAvailableNotebookKernelsTool)
+
+
+def test_code_mode_prompt_names_the_active_model_and_keeps_tool_guidance():
+    class Participant(BaseChatParticipant):
+        @property
+        def tools(self):
+            return [Mock()]
+
+    participant = Participant()
+    participant.handle_chat_request_with_tools = AsyncMock()
+    host = Mock()
+    host.chat_model.name = "deepseek-flash"
+    request = ChatRequest(
+        host=host,
+        chat_mode=ChatMode("agent", "Agent"),
+        tool_selection=Mock(built_in_toolsets=[], extension_tools={}, mcp_server_tools={}),
+        rule_context=None,
+    )
+
+    asyncio.run(participant.handle_chat_request(request, Mock(spec=ChatResponse)))
+
+    options = participant.handle_chat_request_with_tools.call_args.args[2]
+    assert "You are running as the deepseek-flash model." in options["system_prompt"]
+    assert "Try to answer the question with a tool first." in options["system_prompt"]
