@@ -1610,3 +1610,22 @@ class TestConnectOnlyInClaudeMode:
         ClaudeCodeClient(host, MagicMock())
 
         assert connect.call_count == expected
+
+class TestClientOptionsEffort:
+    def _options(self, monkeypatch, claude_settings):
+        participant = _make_participant()
+        participant._host.nbi_config.claude_settings = claude_settings
+        monkeypatch.setattr(claude_module, "get_jupyter_root_dir", lambda: "/tmp")
+        monkeypatch.setattr(claude_module, "build_claude_system_prompt", lambda *a, **k: "system prompt")
+        monkeypatch.setattr(claude_module, "resolve_claude_cli_path", lambda: None)
+        return participant._create_client_options()
+
+    def test_the_chosen_effort_is_passed_to_the_cli(self, monkeypatch):
+        options = self._options(monkeypatch, {"chat_model": "", "effort": "xhigh", "tools": []})
+        assert options.effort == "xhigh"
+
+    def test_no_effort_leaves_the_models_default(self, monkeypatch):
+        assert self._options(monkeypatch, {"chat_model": "", "tools": []}).effort is None
+
+    def test_an_unknown_effort_is_not_passed_on(self, monkeypatch):
+        assert self._options(monkeypatch, {"chat_model": "", "effort": "turbo", "tools": []}).effort is None

@@ -87,8 +87,8 @@ NBI provides a dedicated mode for [Claude Code](https://code.claude.com/) integr
 
 Configure via the NBI Settings dialog (gear icon in the chat panel, or _Settings → Notebook Intelligence Settings_). Toggle _Enable Claude mode_, then:
 
-- **Chat model** — the Claude model used for the chat panel and inline chat.
-- **Auto-complete model** — the Claude model used for auto-complete suggestions.
+- **Model** and **Effort** (on the Claude tab) — the Claude model for the chat panel, and how hard it thinks. The model list comes from the Claude CLI when you are signed in without an API key, and from your endpoint when an API key or base URL is set. **Effort** offers the levels the chosen model takes: low to max, with no extra high on the 4.6 models and none on Haiku 4.5.
+- **Inline chat model** and **Auto-complete model** (on the Models tab) — the Claude models for the inline chat popover and for auto-complete suggestions.
 - **Chat Agent setting sources** — user, project, or both, mirroring [Claude Code's settings](https://code.claude.com/docs/en/settings).
 - **Chat Agent tools** — which tool sets to activate. _Claude Code tools_ are always on. _Jupyter UI tools_ are NBI's own (authoring notebooks, running cells, etc.).
 - **API key** and **Base URL** — point at Anthropic or a self-hosted endpoint.

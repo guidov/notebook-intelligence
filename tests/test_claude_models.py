@@ -834,11 +834,15 @@ class TestResolveDefaultModelRefreshAndOrdering:
         ]
 
 
+ALL_LEVELS = ["low", "medium", "high", "xhigh", "max"]
 CLI_MODELS = [
     {"value": "default", "resolvedModel": "claude-sonnet-5-5", "displayName": "Default (recommended)"},
-    {"value": "opus", "resolvedModel": "claude-opus-5-5", "displayName": "Opus 5.5"},
-    {"value": "sonnet", "resolvedModel": "claude-sonnet-5-5", "displayName": "Sonnet 5.5"},
-    {"value": "claude-opus-5-5", "resolvedModel": "claude-opus-5-5", "displayName": "Opus 5.5"},
+    {"value": "opus", "resolvedModel": "claude-opus-5-5", "displayName": "Opus 5.5",
+     "supportsEffort": True, "supportedEffortLevels": ALL_LEVELS},
+    {"value": "sonnet", "resolvedModel": "claude-sonnet-5-5", "displayName": "Sonnet 5.5",
+     "supportsEffort": True, "supportedEffortLevels": ALL_LEVELS},
+    {"value": "claude-opus-5-5", "resolvedModel": "claude-opus-5-5", "displayName": "Opus 5.5",
+     "supportsEffort": True, "supportedEffortLevels": ALL_LEVELS},
     {"value": "claude-haiku-4-5-20251001", "displayName": "Haiku 4.5"},
 ]
 
@@ -886,6 +890,30 @@ class TestWhereTheModelListComesFrom:
         assert [m["name"] for m in result] == ["Opus 5.5", "Sonnet 5.5", "Haiku 4.5"]
         assert get_claude_models() == result
 
+    def test_each_model_carries_the_effort_levels_it_takes(self):
+        from notebook_intelligence.claude import fetch_claude_models
+
+        with patch("notebook_intelligence.claude._query_cli_models", new=AsyncMock(return_value=CLI_MODELS)), \
+                patch("notebook_intelligence.claude._get_context_window", return_value=200000):
+            result = fetch_claude_models()
+
+        # A model with none says so with an empty list.
+        assert {m["id"]: m["effort_levels"] for m in result} == {
+            "claude-opus-5-5": ALL_LEVELS,
+            "claude-sonnet-5-5": ALL_LEVELS,
+            "claude-haiku-4-5-20251001": [],
+        }
+
+    def test_the_models_api_does_not_say_so_which_is_not_the_same_as_none(self):
+        from notebook_intelligence.claude import fetch_claude_models
+
+        page = Mock(data=[Mock(id="claude-sonnet-4-6", display_name="Sonnet 4.6", max_input_tokens=200000)])
+        with patch("anthropic.Anthropic") as client:
+            client.return_value.models.list.return_value = page
+            result = fetch_claude_models(api_key="sk-ant-x")
+
+        assert result[0]["effort_levels"] is None
+
     def test_a_key_still_asks_the_models_api(self):
         from notebook_intelligence.claude import fetch_claude_models
 
@@ -905,3 +933,79 @@ class TestWhereTheModelListComesFrom:
             result = fetch_claude_models()
 
         assert [m["id"] for m in result] == ["kept"]
+
+
+class TestResolveEffort:
+    """The level the CLI starts with: what was chosen, if the chosen model takes it."""
+
+    @pytest.fixture(autouse=True)
+    def listed_models(self):
+        from notebook_intelligence.claude import _claude_models_cache
+
+        _claude_models_cache.extend([
+            {"id": "claude-opus-5-5", "name": "Opus", "context_window": 1, "effort_levels": ALL_LEVELS},
+            {"id": "claude-opus-4-6", "name": "Opus 4.6", "context_window": 1,
+             "effort_levels": ["low", "medium", "high", "max"]},
+            {"id": "claude-haiku-4-5", "name": "Haiku", "context_window": 1, "effort_levels": []},
+            {"id": "glm-5.3", "name": "GLM", "context_window": 1, "effort_levels": None},
+        ])
+
+    @pytest.mark.parametrize(
+        "chat_model,effort,expected",
+        [
+            ("claude-opus-5-5", "xhigh", "xhigh"),
+            ("claude-opus-5-5", " high ", "high"),
+            ("claude-opus-4-6", "xhigh", None),
+            ("claude-opus-4-6", "max", "max"),
+            ("claude-haiku-4-5", "low", None),
+            ("", "xhigh", "xhigh"),
+            ("not-listed", "medium", "medium"),
+            ("glm-5.3", "high", "high"),
+            ("claude-opus-5-5", "", None),
+            ("claude-opus-5-5", "turbo", None),
+            ("claude-opus-5-5", None, None),
+        ],
+    )
+    def test_resolve(self, chat_model, effort, expected):
+        from notebook_intelligence.claude import resolve_effort
+
+        assert resolve_effort({"chat_model": chat_model, "effort": effort}) == expected
+
+
+class TestFetchWhileAnotherFetchIsRunning:
+    @pytest.mark.usefixtures("no_anthropic_environment")
+    def test_a_second_caller_waits_for_the_first_and_gets_its_list(self):
+        import threading
+        import time
+
+        from notebook_intelligence.claude import fetch_claude_models
+
+        started = threading.Event()
+        calls = []
+
+        async def slow_cli():
+            calls.append(1)
+            started.set()
+            import asyncio
+
+            await asyncio.sleep(0.3)
+            return CLI_MODELS
+
+        results = []
+        with patch("notebook_intelligence.claude._query_cli_models", new=slow_cli), \
+                patch("notebook_intelligence.claude._get_context_window", return_value=1):
+            first = threading.Thread(target=lambda: fetch_claude_models())
+            first.start()
+            assert started.wait(5)
+            began = time.monotonic()
+            results.append(fetch_claude_models())
+            waited = time.monotonic() - began
+            first.join()
+
+        # It waited for the running fetch instead of returning the empty cache,
+        # and did not start a second one.
+        assert [m["id"] for m in results[0]] == [
+            "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-4-5-20251001"
+        ]
+        assert waited > 0.1
+        assert len(calls) == 1

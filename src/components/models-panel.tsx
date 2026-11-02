@@ -7,7 +7,8 @@ const CLAUDE_ENDPOINT_KEYS: (keyof IClaudeEndpoint)[] = [
   'api_key',
   'chat_model',
   'inline_chat_model',
-  'inline_completion_model'
+  'inline_completion_model',
+  'effort'
 ];
 
 function snapshotProfile(): IModelProfile {

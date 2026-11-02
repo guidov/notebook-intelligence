@@ -1224,10 +1224,12 @@ def _list_models_from_api(api_key: str | None, base_url: str | None) -> list[dic
         context_window = getattr(model, "max_input_tokens", None)
         if not isinstance(context_window, int) or context_window <= 0:
             context_window = _get_context_window(model.id)
+        # The Models API does not say which effort levels a model takes.
         models.append({
             "id": model.id,
             "name": model.display_name,
             "context_window": context_window,
+            "effort_levels": None,
         })
     return models
 
@@ -1268,8 +1270,31 @@ def _list_models_from_cli() -> list[dict]:
             "id": model_id,
             "name": entry.get("displayName") or model_id,
             "context_window": _get_context_window(model_id),
+            "effort_levels": entry.get("supportedEffortLevels") or [],
         })
     return models
+
+
+CLAUDE_EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
+
+
+def resolve_effort(claude_settings: dict) -> Optional[str]:
+    """The ``--effort`` to start the CLI with, or None to leave it at the model's default.
+
+    A saved level the chosen model does not take (the model was changed after
+    it was picked, or the config was edited by hand) is dropped rather than
+    passed on, so it cannot stop the agent from starting. A model the list does
+    not describe is given the benefit of the doubt.
+    """
+    effort = (claude_settings.get("effort") or "").strip()
+    if effort not in CLAUDE_EFFORT_LEVELS:
+        return None
+    chat_model = (claude_settings.get("chat_model") or "").strip()
+    listed = next((m for m in get_claude_models() if m["id"] == chat_model), None)
+    levels = listed.get("effort_levels") if listed else None
+    if levels is not None and effort not in levels:
+        return None
+    return effort
 
 
 def _uses_anthropic_api(api_key: str | None, base_url: str | None) -> bool:
@@ -1293,14 +1318,16 @@ def fetch_claude_models(api_key: str = None, base_url: str = None) -> list[dict]
     path runs an event loop of its own.
 
     Single-flight: if another caller is already inside this function (e.g.
-    the daemon thread launched at startup), additional callers return the
-    current cache snapshot without firing a duplicate request. The
-    non-blocking acquire avoids piling up requests when the api_key is
-    missing or wrong and every call would otherwise hit the SDK's
-    timeout in parallel.
+    the daemon thread launched at startup), additional callers wait for it and
+    return what it found, without firing a duplicate request. That keeps
+    requests from piling up when the api_key is missing or wrong and every
+    call would otherwise hit the SDK's timeout in parallel, and it means a
+    refresh asked for during the startup fetch gets the list, not an empty
+    cache.
     """
     if not _claude_models_fetch_lock.acquire(blocking=False):
-        return _claude_models_cache
+        with _claude_models_fetch_lock:
+            return _claude_models_cache
     try:
         try:
             if _uses_anthropic_api(api_key, base_url):
@@ -3092,6 +3119,7 @@ class ClaudeCodeChatParticipant(BaseChatParticipant):
             env=env,
             max_buffer_size=CLAUDE_CODE_MAX_BUFFER_SIZE,
             continue_conversation=continue_conversation,
+            effort=resolve_effort(claude_settings),
             cli_path=resolve_claude_cli_path()
         )
         return client_options

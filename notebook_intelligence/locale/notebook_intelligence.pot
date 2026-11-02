@@ -1214,6 +1214,10 @@ msgstr ""
 msgid "Edit skill"
 msgstr ""
 
+#: src/components/settings-panel.tsx
+msgid "Effort"
+msgstr ""
+
 #: src/chat-sidebar.tsx
 msgid "Empty files do not provide useful context."
 msgstr ""
@@ -3036,6 +3040,10 @@ msgstr ""
 msgid "This is fine if the agent is signed in with its own OAuth login. Otherwise set the key in NBI Settings under ACP."
 msgstr ""
 
+#: src/components/settings-panel.tsx
+msgid "This model does not take an effort setting."
+msgstr ""
+
 #: src/chatbook-toolbar.ts
 msgid "This notebook is written in %1, but Chatbook runs all code in %2, so its code cells would fail. No %1 kernel is installed for Chatbook to use. Install one, then choose it in %3."
 msgstr ""
@@ -3654,6 +3662,31 @@ msgstr ""
 #: src/components/tool-call-card.tsx
 msgctxt "diff line"
 msgid "removed"
+msgstr ""
+
+#: src/components/settings-panel.tsx
+msgctxt "effort level"
+msgid "Extra high"
+msgstr ""
+
+#: src/components/settings-panel.tsx
+msgctxt "effort level"
+msgid "High"
+msgstr ""
+
+#: src/components/settings-panel.tsx
+msgctxt "effort level"
+msgid "Low"
+msgstr ""
+
+#: src/components/settings-panel.tsx
+msgctxt "effort level"
+msgid "Max"
+msgstr ""
+
+#: src/components/settings-panel.tsx
+msgctxt "effort level"
+msgid "Medium"
 msgstr ""
 
 #: src/components/perf-panel.tsx

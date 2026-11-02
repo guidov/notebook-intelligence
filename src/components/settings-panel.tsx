@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ReactWidget } from '@jupyterlab/apputils';
 import { ISignal, Signal } from '@lumino/signaling';
-import { VscTriangleDown, VscTriangleRight, VscWarning } from '../icons';
+import { VscWarning } from '../icons';
 import * as path from 'path';
 
 import copySvgstr from '../../style/icons/copy.svg';
@@ -1692,6 +1692,71 @@ function SettingsPanelComponentChatbook() {
   );
 }
 
+// The Claude models the server knows. The list is empty until something asks
+// for it, and asking no longer needs an API key: with a subscription login the
+// Claude CLI answers, so the first use fetches it.
+function useClaudeModels() {
+  const nbiConfig = NBIAPI.config;
+  const [claudeModels, setClaudeModels] = useState<IClaudeModelInfo[]>(
+    nbiConfig.claudeModels
+  );
+  const [loadingModels, setLoadingModels] = useState(false);
+
+  useEffect(() => {
+    const handler = () => setClaudeModels(nbiConfig.claudeModels);
+    NBIAPI.configChanged.connect(handler);
+    return () => {
+      NBIAPI.configChanged.disconnect(handler);
+    };
+  }, []);
+
+  const refreshClaudeModels = async () => {
+    setLoadingModels(true);
+    try {
+      await NBIAPI.updateClaudeModelList();
+      setClaudeModels(nbiConfig.claudeModels);
+    } finally {
+      setLoadingModels(false);
+    }
+  };
+
+  useEffect(() => {
+    if (claudeModels.length === 0) {
+      void refreshClaudeModels();
+    }
+  }, []);
+
+  return { claudeModels, loadingModels, refreshClaudeModels };
+}
+
+const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
+
+function effortLabel(trans: TranslationBundle, level: string): string {
+  switch (level) {
+    case 'low':
+      return trans._p('effort level', 'Low');
+    case 'medium':
+      return trans._p('effort level', 'Medium');
+    case 'high':
+      return trans._p('effort level', 'High');
+    case 'xhigh':
+      return trans._p('effort level', 'Extra high');
+    case 'max':
+      return trans._p('effort level', 'Max');
+    default:
+      return level;
+  }
+}
+
+// A model the list describes takes the levels it names, none included; one it
+// does not describe, or the default, may take any.
+export function effortLevelsFor(
+  chatModel: string,
+  models: IClaudeModelInfo[]
+): string[] {
+  return models.find(m => m.id === chatModel)?.effortLevels ?? EFFORT_LEVELS;
+}
+
 function SettingsPanelComponentClaude(props: any) {
   const trans = useTrans();
   const nbiConfig = NBIAPI.config;
@@ -1718,7 +1783,14 @@ function SettingsPanelComponentClaude(props: any) {
   const [startInBypass, setStartInBypass] = useState(
     nbiConfig.claudeSettings.start_in_bypass_permissions ?? false
   );
-  const { featurePolicies } = useNbiPolicies();
+  const [chatModel, setChatModel] = useState(
+    nbiConfig.claudeSettings.chat_model ?? ClaudeModelType.Default
+  );
+  const [effort, setEffort] = useState(nbiConfig.claudeSettings.effort ?? '');
+  const { claudeModels, loadingModels, refreshClaudeModels } =
+    useClaudeModels();
+  const { featurePolicies, settingLocks } = useNbiPolicies();
+  const effortLevels = effortLevelsFor(chatModel, claudeModels);
 
   useEffect(() => {
     const handler = () => {
@@ -1739,7 +1811,9 @@ function SettingsPanelComponentClaude(props: any) {
         tools: tools,
         continue_conversation: continueConversation,
         show_turn_usage: showTurnUsage,
-        start_in_bypass_permissions: startInBypass
+        start_in_bypass_permissions: startInBypass,
+        chat_model: chatModel,
+        effort
       }
     });
   };
@@ -1752,7 +1826,9 @@ function SettingsPanelComponentClaude(props: any) {
     tools,
     continueConversation,
     showTurnUsage,
-    startInBypass
+    startInBypass,
+    chatModel,
+    effort
   ]);
 
   return (
@@ -1801,6 +1877,110 @@ function SettingsPanelComponentClaude(props: any) {
                     }}
                   ></CheckBoxItem>
                 </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="model-config-section">
+          <div
+            className="model-config-section-header"
+            style={{ display: 'flex' }}
+          >
+            <div style={{ flexGrow: 1 }}>{trans.__('Model')}</div>
+            <div>
+              <button
+                className="jp-toast-button jp-mod-small jp-Button"
+                onClick={refreshClaudeModels}
+                disabled={loadingModels}
+              >
+                <div className="jp-Dialog-buttonLabel">
+                  {loadingModels ? trans.__('Loading...') : trans.__('Refresh')}
+                </div>
+              </button>
+            </div>
+          </div>
+          <div className="model-config-section-body">
+            <div className="model-config-section-row">
+              <div className="model-config-section-column">
+                <div id="nbi-claude-chat-model-label">
+                  {trans.__('Chat model')}
+                </div>
+                <div
+                  title={lockedTip(
+                    trans,
+                    settingLocks.claude_chat_model.locked
+                  )}
+                >
+                  <select
+                    className="jp-mod-styled"
+                    aria-labelledby="nbi-claude-chat-model-label"
+                    aria-describedby={
+                      settingLocks.claude_chat_model.locked
+                        ? 'nbi-claude-chat-model-lock-reason'
+                        : undefined
+                    }
+                    disabled={settingLocks.claude_chat_model.locked}
+                    value={chatModel}
+                    onChange={event => setChatModel(event.target.value)}
+                  >
+                    <option value={ClaudeModelType.Default}>
+                      {trans.__('Default (recommended)')}
+                    </option>
+                    {/* Placeholder for a persisted model id that hasn't
+                        landed in `claudeModels` yet (empty cache, no api
+                        key, mid-fetch). Rendered just after Default so
+                        the active value sits near the top of the list. */}
+                    {chatModel !== ClaudeModelType.Default &&
+                      !claudeModels.some(m => m.id === chatModel) && (
+                        <option key={chatModel} value={chatModel}>
+                          {chatModel}
+                        </option>
+                      )}
+                    {claudeModels.map(model => (
+                      <option key={model.id} value={model.id}>
+                        {model.name}
+                      </option>
+                    ))}
+                  </select>
+                  {settingLocks.claude_chat_model.locked && (
+                    <span
+                      id="nbi-claude-chat-model-lock-reason"
+                      className="nbi-sr-only"
+                    >
+                      {lockedTip(trans, true)}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="model-config-section-column">
+                <label htmlFor="nbi-claude-effort">{trans.__('Effort')}</label>
+                <select
+                  id="nbi-claude-effort"
+                  className="jp-mod-styled"
+                  disabled={effortLevels.length === 0}
+                  title={
+                    effortLevels.length === 0
+                      ? trans.__('This model does not take an effort setting.')
+                      : undefined
+                  }
+                  value={effortLevels.length === 0 ? '' : effort}
+                  onChange={event => setEffort(event.target.value)}
+                >
+                  <option value="">{trans.__('Default')}</option>
+                  {/* A saved level this model does not take stays visible
+                      instead of reading as Default; the server ignores it. */}
+                  {effort !== '' &&
+                    effortLevels.length > 0 &&
+                    !effortLevels.includes(effort) && (
+                      <option value={effort}>{effort}</option>
+                    )}
+                  {effortLevels.map(level => (
+                    <option key={level} value={level}>
+                      {effortLabel(trans, level)}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
           </div>
@@ -2038,19 +2218,11 @@ function SettingsPanelComponentClaude(props: any) {
 function SettingsPanelComponentClaudeModels() {
   const trans = useTrans();
   const nbiConfig = NBIAPI.config;
-  const [chatModel, setChatModel] = useState(
-    nbiConfig.claudeSettings.chat_model ?? ClaudeModelType.Default
-  );
   // Optional override for the inline chat popover, which calls the Anthropic
   // API directly rather than going through the Claude Code CLI. Empty means
   // "fall back to chat_model", which is what the backend resolves.
   const [inlineChatModel, setInlineChatModel] = useState(
     nbiConfig.claudeSettings.inline_chat_model ?? ClaudeModelType.Default
-  );
-  // Collapsed by default, but opened when one is already configured so a
-  // non-default model is never hidden behind a closed disclosure.
-  const [inlineChatModelExpanded, setInlineChatModelExpanded] = useState(
-    inlineChatModel !== ClaudeModelType.Default
   );
   const [inlineCompletionModel, setInlineCompletionModel] = useState(
     nbiConfig.claudeSettings.inline_completion_model ?? ClaudeModelType.Default
@@ -2059,51 +2231,22 @@ function SettingsPanelComponentClaudeModels() {
   const [baseUrl, setBaseUrl] = useState(
     nbiConfig.claudeSettings.base_url ?? ''
   );
-  const [claudeModels, setClaudeModels] = useState<IClaudeModelInfo[]>(
-    nbiConfig.claudeModels
-  );
-  const [loadingModels, setLoadingModels] = useState(false);
+  const { claudeModels, loadingModels, refreshClaudeModels } =
+    useClaudeModels();
   const { settingLocks } = useNbiPolicies();
-
-  useEffect(() => {
-    const handler = () => setClaudeModels(nbiConfig.claudeModels);
-    NBIAPI.configChanged.connect(handler);
-    return () => {
-      NBIAPI.configChanged.disconnect(handler);
-    };
-  }, []);
-
-  const refreshClaudeModels = async () => {
-    setLoadingModels(true);
-    try {
-      await NBIAPI.updateClaudeModelList();
-      setClaudeModels(nbiConfig.claudeModels);
-    } finally {
-      setLoadingModels(false);
-    }
-  };
-
-  // The list is empty until something has asked for it, which no longer needs
-  // an API key: with a subscription login the Claude CLI answers.
-  useEffect(() => {
-    if (claudeModels.length === 0) {
-      void refreshClaudeModels();
-    }
-  }, []);
 
   // The server merges claude_settings onto the stored value, so this leaves
   // the Claude tab's own keys alone.
   useEffect(() => {
     NBIAPI.setConfig({
       claude_settings: {
-        chat_model: chatModel,
         inline_chat_model: inlineChatModel,
         inline_completion_model: inlineCompletionModel,
         api_key: apiKey,
         base_url: baseUrl
       }
     });
-  }, [chatModel, inlineChatModel, inlineCompletionModel, apiKey, baseUrl]);
+  }, [inlineChatModel, inlineCompletionModel, apiKey, baseUrl]);
 
   return (
     <>
@@ -2128,35 +2271,31 @@ function SettingsPanelComponentClaudeModels() {
         <div className="model-config-section-body">
           <div className="model-config-section-row">
             <div className="model-config-section-column">
-              <div id="nbi-claude-chat-model-label">
-                {trans.__('Chat model')}
+              <div id="nbi-claude-inline-chat-model-label">
+                {trans.__('Inline chat model')}
               </div>
               <div
-                title={lockedTip(trans, settingLocks.claude_chat_model.locked)}
+                title={lockedTip(
+                  trans,
+                  settingLocks.claude_inline_chat_model.locked
+                )}
               >
                 <select
                   className="jp-mod-styled"
-                  aria-labelledby="nbi-claude-chat-model-label"
-                  aria-describedby={
-                    settingLocks.claude_chat_model.locked
-                      ? 'nbi-claude-chat-model-lock-reason'
-                      : undefined
-                  }
-                  disabled={settingLocks.claude_chat_model.locked}
-                  value={chatModel}
-                  onChange={event => setChatModel(event.target.value)}
+                  aria-labelledby="nbi-claude-inline-chat-model-label"
+                  disabled={settingLocks.claude_inline_chat_model.locked}
+                  value={inlineChatModel}
+                  onChange={event => setInlineChatModel(event.target.value)}
                 >
                   <option value={ClaudeModelType.Default}>
-                    {trans.__('Default (recommended)')}
+                    {trans.__('Inherit from chat model')}
                   </option>
-                  {/* Placeholder for a persisted model id that hasn't
-                        landed in `claudeModels` yet (empty cache, no api
-                        key, mid-fetch). Rendered just after Default so
-                        the active value sits near the top of the list. */}
-                  {chatModel !== ClaudeModelType.Default &&
-                    !claudeModels.some(m => m.id === chatModel) && (
-                      <option key={chatModel} value={chatModel}>
-                        {chatModel}
+                  {/* A saved id the list does not hold (empty cache, mid-fetch)
+                      stays visible instead of reading as the default. */}
+                  {inlineChatModel !== ClaudeModelType.Default &&
+                    !claudeModels.some(m => m.id === inlineChatModel) && (
+                      <option key={inlineChatModel} value={inlineChatModel}>
+                        {inlineChatModel}
                       </option>
                     )}
                   {claudeModels.map(model => (
@@ -2165,77 +2304,6 @@ function SettingsPanelComponentClaudeModels() {
                     </option>
                   ))}
                 </select>
-                {settingLocks.claude_chat_model.locked && (
-                  <span
-                    id="nbi-claude-chat-model-lock-reason"
-                    className="nbi-sr-only"
-                  >
-                    {lockedTip(trans, true)}
-                  </span>
-                )}
-              </div>
-              {/* Nested under Chat model because it overrides that value,
-                    and collapsed because most users never set it. Pinned by
-                    NBI_CLAUDE_INLINE_CHAT_MODEL. */}
-              <div
-                className={`expandable-content nbi-sub-setting${
-                  inlineChatModelExpanded ? ' expanded' : ''
-                }`}
-              >
-                <button
-                  type="button"
-                  className="expandable-content-title"
-                  onClick={() =>
-                    setInlineChatModelExpanded(expanded => !expanded)
-                  }
-                  aria-expanded={inlineChatModelExpanded}
-                  aria-controls="nbi-claude-inline-chat-model-body"
-                >
-                  <VscTriangleRight
-                    className="collapsed-icon"
-                    aria-hidden="true"
-                  />
-                  <VscTriangleDown
-                    className="expanded-icon"
-                    aria-hidden="true"
-                  />{' '}
-                  {trans.__('Inline chat model')}
-                </button>
-                <div
-                  id="nbi-claude-inline-chat-model-body"
-                  className="nbi-sub-setting-body"
-                >
-                  <div
-                    title={lockedTip(
-                      trans,
-                      settingLocks.claude_inline_chat_model.locked
-                    )}
-                  >
-                    <select
-                      className="jp-mod-styled"
-                      aria-label={trans.__('Inline chat model')}
-                      disabled={settingLocks.claude_inline_chat_model.locked}
-                      value={inlineChatModel}
-                      onChange={event => setInlineChatModel(event.target.value)}
-                    >
-                      <option value={ClaudeModelType.Default}>
-                        {trans.__('Inherit from chat model')}
-                      </option>
-                      {/* Same placeholder rule as the Chat model dropdown. */}
-                      {inlineChatModel !== ClaudeModelType.Default &&
-                        !claudeModels.some(m => m.id === inlineChatModel) && (
-                          <option key={inlineChatModel} value={inlineChatModel}>
-                            {inlineChatModel}
-                          </option>
-                        )}
-                      {claudeModels.map(model => (
-                        <option key={model.id} value={model.id}>
-                          {model.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
               </div>
             </div>
             <div className="model-config-section-column">

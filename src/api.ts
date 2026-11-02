@@ -46,6 +46,9 @@ export interface IClaudeModelInfo {
   id: string;
   name: string;
   contextWindow: number;
+  // The effort levels the model takes: an empty list means none, and null that
+  // the list the models came from does not say.
+  effortLevels: string[] | null;
 }
 
 export interface IClaudeSessionInfo {
@@ -246,7 +249,8 @@ function claudeModelFromWire(wire: any): IClaudeModelInfo {
   return {
     id: wire.id,
     name: wire.name,
-    contextWindow: wire.context_window
+    contextWindow: wire.context_window,
+    effortLevels: wire.effort_levels ?? null
   };
 }
 
@@ -338,6 +342,7 @@ export interface IClaudeEndpoint {
   chat_model: string;
   inline_chat_model: string;
   inline_completion_model: string;
+  effort: string;
 }
 
 export interface IModelProfile {
