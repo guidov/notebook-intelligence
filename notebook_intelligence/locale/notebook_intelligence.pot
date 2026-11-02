@@ -352,7 +352,7 @@ msgstr ""
 msgid "API Key"
 msgstr ""
 
-#: notebook_intelligence/llm_providers/property_labels.py
+#: notebook_intelligence/llm_providers/property_labels.py src/components/models-panel.tsx
 msgid "API key"
 msgstr ""
 
@@ -560,7 +560,7 @@ msgstr ""
 msgid "Auto-complete debouncer delay (ms)"
 msgstr ""
 
-#: src/components/settings-panel.tsx
+#: src/components/models-panel.tsx src/components/settings-panel.tsx
 msgid "Auto-complete model"
 msgstr ""
 
@@ -590,6 +590,10 @@ msgstr ""
 
 #: notebook_intelligence/llm_providers/property_labels.py src/components/settings-panel.tsx
 msgid "Base URL"
+msgstr ""
+
+#: src/components/models-panel.tsx
+msgid "Base URL (optional)"
 msgstr ""
 
 #: src/components/perf-panel.tsx
@@ -722,7 +726,7 @@ msgstr ""
 msgid "Chat mode"
 msgstr ""
 
-#: src/components/settings-panel.tsx
+#: src/components/models-panel.tsx src/components/settings-panel.tsx
 msgid "Chat model"
 msgstr ""
 
@@ -828,6 +832,10 @@ msgstr ""
 
 #: src/chat-sidebar.tsx src/components/readiness-card.tsx
 msgid "Claude mode"
+msgstr ""
+
+#: src/components/models-panel.tsx
+msgid "Claude models"
 msgstr ""
 
 #: src/components/permission-mode-select.tsx
@@ -1062,7 +1070,7 @@ msgstr ""
 msgid "Credential present from %1."
 msgstr ""
 
-#: src/components/settings-panel.tsx
+#: src/components/models-panel.tsx src/components/settings-panel.tsx
 msgid "Default"
 msgstr ""
 
@@ -1618,7 +1626,7 @@ msgstr ""
 msgid "Inline chat failed: %1"
 msgstr ""
 
-#: src/components/settings-panel.tsx
+#: src/components/models-panel.tsx src/components/settings-panel.tsx
 msgid "Inline chat model"
 msgstr ""
 
@@ -2196,6 +2204,10 @@ msgstr ""
 
 #: notebook_intelligence/extension.py
 msgid "Plugins management is disabled by your administrator"
+msgstr ""
+
+#: src/components/models-panel.tsx
+msgid "Point Claude mode at any Anthropic-compatible endpoint and type the model ids it serves, for example GLM or DeepSeek."
 msgstr ""
 
 #: notebook_intelligence/readiness.py

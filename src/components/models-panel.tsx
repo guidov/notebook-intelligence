@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { IClaudeEndpoint, IModelProfile, NBIAPI } from '../api';
 import { useTrans } from '../i18n';
 
@@ -10,13 +10,17 @@ const CLAUDE_ENDPOINT_KEYS: (keyof IClaudeEndpoint)[] = [
   'inline_completion_model'
 ];
 
-function snapshotCurrentProfile(): IModelProfile {
-  const config = NBIAPI.config;
-  const claude = config.claudeSettings ?? {};
+function currentClaudeEndpoint(): IClaudeEndpoint {
+  const claude = NBIAPI.config.claudeSettings ?? {};
   const endpoint = {} as IClaudeEndpoint;
   for (const key of CLAUDE_ENDPOINT_KEYS) {
     endpoint[key] = claude[key] ?? '';
   }
+  return endpoint;
+}
+
+function snapshotProfile(endpoint: IClaudeEndpoint): IModelProfile {
+  const config = NBIAPI.config;
   return {
     chat_model: config.chatModel,
     inline_completion_model: config.inlineCompletionModel,
@@ -54,9 +58,20 @@ export function SettingsPanelComponentModels(): JSX.Element {
   const [profiles, setProfiles] = useState<Record<string, IModelProfile>>(
     NBIAPI.config.modelConfigProfiles
   );
+  const [endpoint, setEndpoint] = useState<IClaudeEndpoint>(
+    currentClaudeEndpoint
+  );
   const [selected, setSelected] = useState('');
   const [newName, setNewName] = useState('');
   const [status, setStatus] = useState('');
+
+  // Claude mode runs any model the endpoint serves, so these are free text;
+  // the Anthropic catalogue only seeds suggestions.
+  const modelSuggestions = NBIAPI.config.claudeModels;
+
+  useEffect(() => {
+    NBIAPI.setConfig({ claude_settings: endpoint });
+  }, [endpoint]);
 
   const names = Object.keys(profiles).sort();
   const selectedProfile = profiles[selected];
@@ -68,7 +83,7 @@ export function SettingsPanelComponentModels(): JSX.Element {
 
   const handleSave = async () => {
     const name = newName.trim();
-    await persist({ ...profiles, [name]: snapshotCurrentProfile() });
+    await persist({ ...profiles, [name]: snapshotProfile(endpoint) });
     setSelected(name);
     setNewName('');
     setStatus(trans.__('Saved "%1".', name));
@@ -76,6 +91,7 @@ export function SettingsPanelComponentModels(): JSX.Element {
 
   const handleApply = async () => {
     await applyProfile(selectedProfile);
+    setEndpoint(selectedProfile.claude_settings);
     setStatus(trans.__('Applied "%1".', selected));
   };
 
@@ -90,6 +106,119 @@ export function SettingsPanelComponentModels(): JSX.Element {
   return (
     <div className="config-dialog">
       <div className="config-dialog-body">
+        <div className="model-config-section">
+          <div className="model-config-section-header">
+            {trans.__('Claude models')}
+          </div>
+          <div className="model-config-section-body">
+            <div className="model-config-section-row">
+              {trans.__(
+                'Point Claude mode at any Anthropic-compatible endpoint and type the model ids it serves, for example GLM or DeepSeek.'
+              )}
+            </div>
+            <div className="model-config-section-row">
+              <div className="model-config-section-column">
+                <label htmlFor="nbi-claude-base-url">
+                  {trans.__('Base URL (optional)')}
+                </label>
+                <input
+                  id="nbi-claude-base-url"
+                  type="text"
+                  className="jp-mod-styled"
+                  value={endpoint.base_url}
+                  placeholder={trans.__('Default')}
+                  onChange={event =>
+                    setEndpoint({ ...endpoint, base_url: event.target.value })
+                  }
+                />
+              </div>
+            </div>
+            <div className="model-config-section-row">
+              <div className="model-config-section-column">
+                <label htmlFor="nbi-claude-api-key">
+                  {trans.__('API key')}
+                </label>
+                <input
+                  id="nbi-claude-api-key"
+                  type="password"
+                  className="jp-mod-styled"
+                  value={endpoint.api_key}
+                  placeholder={trans.__('Default')}
+                  onChange={event =>
+                    setEndpoint({ ...endpoint, api_key: event.target.value })
+                  }
+                />
+              </div>
+            </div>
+            <div className="model-config-section-row">
+              <div className="model-config-section-column">
+                <label htmlFor="nbi-claude-chat-model">
+                  {trans.__('Chat model')}
+                </label>
+                <input
+                  id="nbi-claude-chat-model"
+                  type="text"
+                  className="jp-mod-styled"
+                  list="nbi-claude-model-suggestions"
+                  value={endpoint.chat_model}
+                  placeholder={trans.__('Default')}
+                  onChange={event =>
+                    setEndpoint({ ...endpoint, chat_model: event.target.value })
+                  }
+                />
+              </div>
+            </div>
+            <div className="model-config-section-row">
+              <div className="model-config-section-column">
+                <label htmlFor="nbi-claude-inline-chat-model">
+                  {trans.__('Inline chat model')}
+                </label>
+                <input
+                  id="nbi-claude-inline-chat-model"
+                  type="text"
+                  className="jp-mod-styled"
+                  list="nbi-claude-model-suggestions"
+                  value={endpoint.inline_chat_model}
+                  placeholder={trans.__('Default')}
+                  onChange={event =>
+                    setEndpoint({
+                      ...endpoint,
+                      inline_chat_model: event.target.value
+                    })
+                  }
+                />
+              </div>
+            </div>
+            <div className="model-config-section-row">
+              <div className="model-config-section-column">
+                <label htmlFor="nbi-claude-inline-completion-model">
+                  {trans.__('Auto-complete model')}
+                </label>
+                <input
+                  id="nbi-claude-inline-completion-model"
+                  type="text"
+                  className="jp-mod-styled"
+                  list="nbi-claude-model-suggestions"
+                  value={endpoint.inline_completion_model}
+                  placeholder={trans.__('Default')}
+                  onChange={event =>
+                    setEndpoint({
+                      ...endpoint,
+                      inline_completion_model: event.target.value
+                    })
+                  }
+                />
+              </div>
+            </div>
+            <datalist id="nbi-claude-model-suggestions">
+              {modelSuggestions.map(model => (
+                <option key={model.id} value={model.id}>
+                  {model.name}
+                </option>
+              ))}
+            </datalist>
+          </div>
+        </div>
         <div className="model-config-section">
           <div className="model-config-section-header">
             {trans.__('Saved model setups')}
