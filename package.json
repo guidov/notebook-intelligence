@@ -76,6 +76,7 @@
         "@jupyterlab/launcher": "^4.0.0",
         "@jupyterlab/mainmenu": "^4.0.0",
         "@jupyterlab/notebook": "^4.0.0",
+        "@jupyterlab/rendermime": "^4.2.5",
         "@jupyterlab/services": "^7.0.0",
         "@jupyterlab/settingregistry": "^4.0.0",
         "@jupyterlab/terminal": "^4.0.0",
@@ -86,6 +87,7 @@
         "react-syntax-highlighter": "^15.4.4",
         "remark-breaks": "4.0.0",
         "remark-gfm": "4.0.0",
+        "remark-math": "6.0.0",
         "strip-ansi": "7.0.1",
         "tiktoken": "1.0.18"
     },

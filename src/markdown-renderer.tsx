@@ -4,6 +4,7 @@ import React from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
+import remarkMath from 'remark-math';
 import { Prism as SyntaxHighlighterBase } from 'react-syntax-highlighter';
 const SyntaxHighlighter =
   SyntaxHighlighterBase as unknown as React.ComponentType<any>;
@@ -19,6 +20,7 @@ import { isDarkTheme, writeTextToClipboard } from './utils';
 import { IActiveDocumentInfo } from './tokens';
 import { resolveCodeClassName } from './markdown-code-class';
 import { useTrans } from './i18n';
+import { MathNode, mathKind, normalizeMathDelimiters } from './markdown-math';
 
 // Block elements take their direction from their own text (dir="auto"), so
 // an English paragraph, list or table reads left to right in an Arabic reply
@@ -76,9 +78,18 @@ export function MarkdownRenderer({
     // node handled by `SafeAnchor` below. Any future change that enables
     // raw HTML needs to add a rehype-sanitize pass alongside.
     <Markdown
-      remarkPlugins={[remarkGfm, remarkBreaks]}
+      remarkPlugins={[remarkGfm, remarkBreaks, remarkMath]}
       components={{
         ...autoDirectionComponents,
+        // remark-math wraps display math in pre > code; the formula supplies
+        // its own block, so drop the pre and its code styling.
+        pre: ({ node, children, ...props }: any) =>
+          mathKind(node?.children?.[0]?.properties?.className?.join(' ')) ===
+          'display' ? (
+            <>{children}</>
+          ) : (
+            <pre {...props}>{children}</pre>
+          ),
         // CommonMark `<https://...>` autolinks, `[text](url)`, and
         // reference-style links all normalize to the same `a` node.
         // `MarkdownLink` routes fragment-only and workspace-relative
@@ -96,6 +107,12 @@ export function MarkdownRenderer({
           </MarkdownLink>
         ),
         code({ node, inline, className, children, getApp, ...props }: any) {
+          const math = mathKind(className);
+          if (math) {
+            return (
+              <MathNode tex={String(children)} display={math === 'display'} />
+            );
+          }
           const match = /language-(\w+)/.exec(className || '');
           const codeString =
             children === null || children === undefined
@@ -218,7 +235,7 @@ export function MarkdownRenderer({
         }
       }}
     >
-      {markdown}
+      {normalizeMathDelimiters(markdown)}
     </Markdown>
   );
 }

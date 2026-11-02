@@ -141,6 +141,8 @@ import { createRoot, Root } from 'react-dom/client';
 import { SettingsPanel } from './components/settings-panel';
 import { ITerminalConnection } from '@jupyterlab/services/lib/terminal/terminal';
 import { ITerminalTracker } from '@jupyterlab/terminal';
+import { ILatexTypesetter } from '@jupyterlab/rendermime';
+import { setLatexTypesetter } from './markdown-math';
 import { ITranslator } from '@jupyterlab/translation';
 import { getTrans, initTranslations, withTextDirection } from './i18n';
 import { Token } from '@lumino/coreutils';
@@ -966,7 +968,8 @@ const plugin: JupyterFrontEndPlugin<INotebookIntelligence> = {
     ILauncher,
     ITerminalTracker as unknown as Token<unknown>,
     IInlineCompleterFactory,
-    ITranslator
+    ITranslator,
+    ILatexTypesetter
   ],
   provides: INotebookIntelligence,
   activate: async (
@@ -982,9 +985,11 @@ const plugin: JupyterFrontEndPlugin<INotebookIntelligence> = {
     launcher: ILauncher | null,
     terminalTracker: ITerminalTracker | null,
     defaultInlineCompleterFactory: IInlineCompleterFactory | null,
-    translator: ITranslator | null
+    translator: ITranslator | null,
+    latexTypesetter: ILatexTypesetter | null
   ) => {
     initTranslations(translator);
+    setLatexTypesetter(latexTypesetter);
     const trans = getTrans();
     console.log(
       'JupyterLab extension @plmbr/notebook-intelligence is activated!'

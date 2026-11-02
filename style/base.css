@@ -4545,3 +4545,9 @@ svg.access-token-warning {
   border-radius: 8px;
   color: var(--jp-ui-font-color1);
 }
+
+/* A wide formula scrolls inside the narrow chat panel instead of widening it. */
+div.nbi-math {
+  overflow-x: auto;
+  margin: 0.5em 0;
+}
