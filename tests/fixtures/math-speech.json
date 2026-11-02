@@ -238,6 +238,70 @@
     {
       "latex": "\\sqrt{\\hat{p}}",
       "spoken": "square root of p hat"
+    },
+    {
+      "latex": "\\begin{cases} x & y \\\\ z & w \\end{cases}",
+      "spoken": "cases: x, y. z, w."
+    },
+    {
+      "latex": "\\begin{cases} x \\\\[6pt] y \\end{cases}",
+      "spoken": "cases: x. y."
+    },
+    {
+      "latex": "\\begin{aligned} x &\\in S \\\\ y &\\in T \\end{aligned}",
+      "spoken": "x in S. y in T."
+    },
+    {
+      "latex": "\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}",
+      "spoken": "the matrix with rows 1, 2; 3, 4;"
+    },
+    {
+      "latex": "\\theta \\qquad \\omega",
+      "spoken": "theta omega"
+    },
+    {
+      "latex": "\\|\\mathbf{v}\\| \\le 1",
+      "spoken": "the norm of (v) less than or equal to 1"
+    },
+    {
+      "latex": "\\left|x\\right| \\le 1",
+      "spoken": "the absolute value of (x) less than or equal to 1"
+    },
+    {
+      "latex": "\\theta^*",
+      "spoken": "theta star"
+    },
+    {
+      "latex": "M^\\top",
+      "spoken": "M transpose"
+    },
+    {
+      "latex": "\\dot\\theta",
+      "spoken": "theta dot"
+    },
+    {
+      "latex": "P(X \\mid Y)",
+      "spoken": "P(X given Y)"
+    },
+    {
+      "latex": "\\{x \\mid x \\in S\\}",
+      "spoken": "the set of x such that x in S"
+    },
+    {
+      "latex": "n \\mid m",
+      "spoken": "n divides m"
+    },
+    {
+      "latex": "n \\in \\mathbb{Z}",
+      "spoken": "n in the integers"
+    },
+    {
+      "latex": "f(x) \\implies g",
+      "spoken": "f of (x) implies g"
+    },
+    {
+      "latex": "p \\iff q",
+      "spoken": "p if and only if q"
     }
   ],
   "divergent": [
@@ -282,6 +346,12 @@
       "typescript": "A L 2 O 3",
       "python": "ay L 2 O 3",
       "note": "The same deliberate split as the standalone `a`: the agent writes the letter A as \"ay\" so a TTS engine says the letter; the TypeScript side keeps \"A\", which also serves aria-labels."
+    },
+    {
+      "latex": "a_i \\cdot a^2",
+      "typescript": "a sub i times a squared",
+      "python": "ay sub i times ay squared",
+      "note": "Deliberate, and the same split as the standalone `a`: the agent writes the letter a as \"ay\" so a TTS engine says the letter rather than the article, including before a subscript or a power. A screen reader reading an aria-label would say \"ay\" literally, so the TypeScript side keeps \"a\"."
     }
   ]
 }

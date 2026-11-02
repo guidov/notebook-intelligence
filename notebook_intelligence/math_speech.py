@@ -1,8 +1,9 @@
 """Spoken maths for the chat read-aloud.
 
 ``latex_to_spoken`` is copied verbatim from sonoscholar's voice agent
-(``livekit-agent/agent_utils.py``, commit 930d5fb9). Keep that function unedited so a
-newer copy can replace it: NBI's own rules live in ``speak_math`` below.
+(``livekit-agent/agent_utils.py``, commit 2efccef2). Keep that function unedited so a
+newer copy can replace it. It reads cases, aligned blocks, matrices, norms,
+``\\mid`` and the rest itself, so ``speak_math`` only tidies its punctuation.
 ``tests/fixtures/math-speech.json`` is a copy of sonoscholar's
 ``fixtures/math-speech.json``, and ``tests/test_math_speech.py`` holds the
 function to its cases, so refreshing both files shows what changed upstream.
@@ -13,6 +14,52 @@ import re
 
 def latex_to_spoken(text: str) -> str:
     """Convert LaTeX commands to speakable English for smoother TTS."""
+    # Environments and commands that a flat run of replacements would read as
+    # "begin cases" or leave unsaid. Mirrors speakStructures in lib/latexToSpeech.ts.
+    row_break = r"\\\\(?:\s*\[[^\]]*\])?"
+
+    def environment(match):
+        kind = match.group(1)
+        rows = [row.strip().rstrip(",;.").strip() for row in re.split(row_break, match.group(2)) if row.strip()]
+        if kind.endswith("matrix") or kind == "array":
+            cells = "; ".join(", ".join(cell.strip() for cell in row.split("&")) for row in rows)
+            return f" the matrix with rows {cells}; "
+        # cases pairs each value with its condition; the columns of an aligned
+        # block only line up its relations, which a voice does not need.
+        joiner = ", " if kind == "cases" else " "
+        body = ". ".join(joiner.join(cell.strip() for cell in row.split("&")) for row in rows)
+        return f" cases: {body}. " if kind == "cases" else f" {body}. "
+
+    text = re.sub(
+        r"\\begin\{(cases|aligned|alignedat|align\*?|split|gathered|gather\*?|array|[pbBvV]?matrix)\}(?:\{[^{}]*\})?([\s\S]*?)\\end\{\1\}",
+        environment, text)
+    text = re.sub(r"\\(?:qquad|quad|hfill|hspace\*?\{[^{}]*\}|displaystyle|textstyle)(?![A-Za-z])", " ", text)
+    # A row break outside an environment is read as a comma, as build-narration does.
+    text = re.sub(row_break, ", ", text).replace("&", " ")
+    text = re.sub(r"\\left\s*\|", "|", text)
+    text = re.sub(r"\\right\s*\|", "|", text)
+    text = re.sub(r"\\(?:left|right)\s*\.", " ", text)
+    text = re.sub(r"\\\|(.+?)\\\|", r" the norm of (\1) ", text)
+    # \mid is "given" inside a probability or expectation, "such that" in
+    # set-builder notation, and divisibility anywhere else.
+    text = re.sub(
+        r"((?:\\Pr|\\mathbb\{[EP]\}|\\(?:operatorname|mathrm)\{(?:Var|Cov)\}|\b(?:Var|Cov|[PpEe]))\s*[(\[][^()\[\]]*?)\\mid(?![A-Za-z])",
+        r"\1 given ", text)
+    text = re.sub(r"\\\{([^{}]*?)\\mid(?![A-Za-z])([^{}]*?)\\\}", r" the set of \1 such that \2 ", text)
+    text = re.sub(r"\\mid(?![A-Za-z])", " divides ", text)
+    # \dot\theta is \dot{\theta}; only the braced form is read as "theta dot".
+    text = re.sub(r"\\(ddot|dot|hat|tilde|bar|vec)\s*(\\[A-Za-z]+|[A-Za-z])", r"\\\1{\2}", text)
+    text = re.sub(r"\^\s*\{?\s*(?:\*|\\ast)\s*\}?", " star ", text)
+    text = re.sub(r"\^\s*\{?\s*\\(?:top|intercal)\s*\}?", " transpose ", text)
+    text = re.sub(r"\\implies(?![A-Za-z])", " implies ", text)
+    text = re.sub(r"\\iff(?![A-Za-z])", " if and only if ", text)
+    for symbol, words in (("R", "the reals"), ("N", "the naturals"), ("Z", "the integers"),
+                          ("Q", "the rationals"), ("C", "the complex numbers")):
+        text = text.replace("\\mathbb{" + symbol + "}", f" {words} ")
+    # A voice reads a lone "a" as the article, so it says the letter "ay"; the
+    # rewrite below only sees a standalone a, so one before a subscript or power
+    # is rewritten here.
+    text = re.sub(r"(?<![A-Za-z\\])a(?=\s*[_^])", "ay", text)
     replacements = {
         r"=": " equals ", r"\+": " plus ", r"-": " minus ",
         r"\bA\b": " ay ", r"\ba\b": " ay ",
@@ -174,64 +221,12 @@ def latex_to_spoken(text: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
-# What latex_to_spoken does not cover but chat replies use. Its rules treat a
-# formula as one flat run, so an environment would be read as "begin cases".
-
-_ENVIRONMENT = re.compile(
-    r"\\begin\{(cases|aligned|alignedat|align\*?|split|gathered|gather\*?|array|[pbBvV]?matrix)\}"
-    r"(?:\{[^{}]*\})?([\s\S]*?)\\end\{\1\}"
-)
-_ROW_BREAK = re.compile(r"\\\\(?:\s*\[[^\]]*\])?")
-_SPACING = re.compile(r"\\(?:qquad|quad|hfill|hspace\*?\{[^{}]*\}|displaystyle|textstyle)(?![A-Za-z])")
-# \mathbb{R} is "the reals", as lib/latexToSpeech.ts says it; latex_to_spoken reads "R".
-_NUMBER_SETS = (("R", "the reals"), ("N", "the naturals"), ("Z", "the integers"),
-                ("Q", "the rationals"), ("C", "the complex numbers"))
-
-
-def _speak_environment(match: re.Match) -> str:
-    kind, body = match.group(1), match.group(2)
-    rows = [row.strip().rstrip(",;.").strip() for row in _ROW_BREAK.split(body) if row.strip()]
-    if kind.endswith("matrix") or kind == "array":
-        # Wording avoids "a" and hyphens, which latex_to_spoken would rewrite.
-        cells = "; ".join(", ".join(cell.strip() for cell in row.split("&")) for row in rows)
-        return f" the matrix with rows {cells}; "
-    # cases pairs each value with its condition; aligned columns only line up
-    # the relations, which the voice does not need.
-    joiner = ", " if kind == "cases" else " "
-    spoken = ". ".join(joiner.join(cell.strip() for cell in row.split("&")) for row in rows)
-    return f" cases: {spoken}. " if kind == "cases" else f" {spoken}. "
-
-
 def speak_math(tex: str) -> str:
-    """One formula's words: latex_to_spoken after the rules for what it lacks."""
-    tex = _ENVIRONMENT.sub(_speak_environment, tex)
-    tex = _SPACING.sub(" ", tex)
-    tex = _ROW_BREAK.sub("; ", tex).replace("&", " ")
-    tex = re.sub(r"\\left\s*\|", "|", tex)
-    tex = re.sub(r"\\right\s*\|", "|", tex)
-    tex = re.sub(r"\\(?:left|right)\s*\.", " ", tex)
-    tex = re.sub(r"\\\|(.+?)\\\|", r" the norm of (\1) ", tex)
-    # \mid: "given" inside a probability or expectation, "such that" in set-builder
-    # notation, otherwise divisibility.
-    tex = re.sub(
-        r"((?:\\Pr|\\mathbb\{[EP]\}|\\(?:operatorname|mathrm)\{(?:Var|Cov)\}|\b(?:Var|Cov|[PpEe]))\s*[(\[][^()\[\]]*?)\\mid(?![A-Za-z])",
-        r"\1 given ",
-        tex,
-    )
-    tex = re.sub(r"\\\{([^{}]*?)\\mid(?![A-Za-z])([^{}]*?)\\\}", r" the set of \1 such that \2 ", tex)
-    tex = re.sub(r"\\mid(?![A-Za-z])", " divides ", tex)
-    # \dot\theta is \dot{\theta}: only the braced form is read as "theta dot".
-    tex = re.sub(r"\\(ddot|dot|hat|tilde|bar|vec)\s*(\\[A-Za-z]+|[A-Za-z])", r"\\\1{\2}", tex)
-    tex = re.sub(r"\^\s*\{?\s*(?:\*|\\ast)\s*\}?", " star ", tex)
-    tex = re.sub(r"\^\s*\{?\s*\\(?:top|intercal)\s*\}?", " transpose ", tex)
-    # latex_to_spoken says the letter "ay" so a voice does not read it as the
-    # article, but only when it stands alone: a_i and a^2 still come out "a".
-    tex = re.sub(r"(?<![A-Za-z\\])a(?=\s*[_^])", "ay", tex)
-    tex = re.sub(r"\\implies(?![A-Za-z])", " implies ", tex)
-    tex = re.sub(r"\\iff(?![A-Za-z])", " if and only if ", tex)
-    for symbol, words in _NUMBER_SETS:
-        tex = re.sub(rf"\\mathbb\{{{symbol}\}}", f" {words} ", tex)
-    # A voice pauses at punctuation, not at the gap latex_to_spoken leaves before it.
+    """One formula's words, with punctuation set against the word before it.
+
+    latex_to_spoken pads every replacement with spaces; a voice pauses at
+    punctuation, not at the gap left before it.
+    """
     return re.sub(r"\s+([,;.:])", r"\1", latex_to_spoken(tex))
 
 

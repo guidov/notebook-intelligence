@@ -26,7 +26,7 @@ class TestSonoscholarParity:
         assert latex_to_spoken(case["latex"]) == case["python"]
 
 
-class TestWhatTheCopyLacks:
+class TestStructuresInChatReplies:
     @pytest.mark.parametrize(
         "latex,spoken",
         [
