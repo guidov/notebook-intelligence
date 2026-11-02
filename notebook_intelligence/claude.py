@@ -598,11 +598,11 @@ def reset_permission_mode_tracking():
 
     The notification is flagged ``reset`` and carries the selector's
     *starting* value, which honors managed settings' defaultMode. The UI
-    applies it only to retire bypass (which never survives a reset, even as
-    a managed default: re-arming is always manual) and otherwise keeps the
-    user's explicit selection, so a mid-session reconnect (skills reload, a
-    config change) doesn't clobber the chosen mode (issue #377). The next
-    request applies whatever the selector then shows.
+    applies it only to retire bypass (which survives a reset only when the user
+    opted in to starting in bypass) and otherwise keeps the user's explicit
+    selection, so a mid-session reconnect (skills reload, a config change)
+    doesn't clobber the chosen mode (issue #377). The next request applies
+    whatever the selector then shows, clamped by ``resolve_permission_mode``.
     """
     global _current_permission_mode
     _current_permission_mode = DEFAULT_PERMISSION_MODE

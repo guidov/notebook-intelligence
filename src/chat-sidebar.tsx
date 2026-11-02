@@ -2505,10 +2505,18 @@ function SidebarComponent(props: any) {
   // approval, the hidden plan-mode slash aliases, client restart) so the
   // selector always shows what the next turn will use.
   useEffect(() => {
+    let startMode = NBIAPI.config.claudePermissionDefaultMode;
     const configHandler = () => {
       const allowed =
         NBIAPI.config.featurePolicies.claude_bypass_permissions.enabled;
       setBypassPermissionsAllowed(allowed);
+      // Only a change of starting mode moves the selector, so a routine config
+      // refresh cannot undo a mode the user picked this session.
+      const nextStartMode = NBIAPI.config.claudePermissionDefaultMode;
+      if (nextStartMode !== startMode) {
+        startMode = nextStartMode;
+        setPermissionMode(nextStartMode);
+      }
       if (!allowed) {
         setPermissionMode(mode =>
           mode === BYPASS_PERMISSIONS_MODE ? 'default' : mode
@@ -2520,7 +2528,11 @@ function SidebarComponent(props: any) {
       notification: { mode: string; reset: boolean }
     ) => {
       setPermissionMode(current =>
-        nextPermissionModeOnNotification(current, notification)
+        nextPermissionModeOnNotification(
+          current,
+          notification,
+          NBIAPI.config.claudePermissionDefaultMode
+        )
       );
     };
     NBIAPI.configChanged.connect(configHandler);

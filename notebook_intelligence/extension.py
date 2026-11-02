@@ -705,18 +705,23 @@ def _build_feature_policies_response(policies: dict, nbi_config) -> dict:
     return response
 
 
-def _resolve_default_permission_mode() -> str:
+def _resolve_default_permission_mode(
+    start_in_bypass: bool = False, bypass_allowed: bool = False
+) -> str:
     """Starting permission mode for the selector in a new Claude session.
 
-    Honors managed settings' ``permissions.defaultMode`` except for bypass,
-    which never applies without the user arming it explicitly, no matter
-    who asks; a managed default of bypass collapses to default the same
-    way the reconnect reset does.
+    Managed settings' ``permissions.defaultMode`` wins, except that a managed
+    bypass is ignored: bypass only starts armed when the user asked for it with
+    the ``start_in_bypass_permissions`` setting and policy allows bypass. This
+    only picks what the selector shows; every request is still clamped by
+    ``resolve_permission_mode``.
     """
     managed_default = claude_managed_default_permission_mode()
-    if managed_default is None or managed_default == CLAUDE_BYPASS_PERMISSION_MODE:
-        return DEFAULT_PERMISSION_MODE
-    return managed_default
+    if managed_default is not None and managed_default != CLAUDE_BYPASS_PERMISSION_MODE:
+        return managed_default
+    if start_in_bypass and bypass_allowed:
+        return CLAUDE_BYPASS_PERMISSION_MODE
+    return DEFAULT_PERMISSION_MODE
 
 
 def _build_setting_locks_response(string_overrides: dict) -> dict:
@@ -991,12 +996,11 @@ class GetCapabilitiesHandler(APIHandler):
             "setting_locks": _build_setting_locks_response(self.string_overrides),
             "perf_probe_network_allowed": self.perf_probe_network_allowed,
             "perf_probe_target": _perf_probe_target(),
-            # Starting mode for the permission-mode selector: managed
-            # settings' permissions.defaultMode when present and valid,
-            # else "default". Bypass never starts armed regardless of
-            # managed settings or policy, so it collapses to "default".
-            "claude_permission_default_mode": _resolve_default_permission_mode(),
         }
+        response["claude_permission_default_mode"] = _resolve_default_permission_mode(
+            bool(nbi_config.claude_settings.get("start_in_bypass_permissions", False)),
+            response["feature_policies"]["claude_bypass_permissions"]["enabled"],
+        )
         for participant_id in ai_service_manager.chat_participants:
             participant = ai_service_manager.chat_participants[participant_id]
             # prevent duplicate participants
@@ -4545,9 +4549,9 @@ class NotebookIntelligence(ExtensionApp):
         permission-mode selector. "force-off" (the default; the only
         policy that doesn't default to user-choice) hides the option and
         the server rejects bypass requests. "user-choice" exposes the
-        option; the user still has to arm it explicitly per session.
-        "force-on" grants the same availability as user-choice and never
-        auto-arms bypass. Independent of this policy, bypass is refused
+        option; the user arms it per session, or opts in to starting armed
+        with the start_in_bypass_permissions Claude setting. "force-on" grants
+        the same availability as user-choice and never arms bypass by itself. Independent of this policy, bypass is refused
         whenever Claude Code's enterprise managed settings set
         permissions.disableBypassPermissionsMode. Overridden by the
         NBI_CLAUDE_BYPASS_PERMISSIONS_POLICY env var.

@@ -306,6 +306,25 @@ class TestPolicyWiring:
         )
         assert _resolve_default_permission_mode() == DEFAULT_PERMISSION_MODE
 
+    def test_start_in_bypass_arms_when_policy_allows(self):
+        assert _resolve_default_permission_mode(True, True) == CLAUDE_BYPASS_PERMISSION_MODE
+
+    def test_start_in_bypass_is_refused_when_policy_forbids(self):
+        assert _resolve_default_permission_mode(True, False) == DEFAULT_PERMISSION_MODE
+
+    def test_allowed_bypass_needs_the_user_to_opt_in(self):
+        assert _resolve_default_permission_mode(False, True) == DEFAULT_PERMISSION_MODE
+
+    def test_managed_default_outranks_start_in_bypass(self, _no_managed_settings):
+        _no_managed_settings.write_text(
+            json.dumps({"permissions": {"defaultMode": "plan"}})
+        )
+        assert _resolve_default_permission_mode(True, True) == "plan"
+
+    def test_start_in_bypass_cannot_get_past_the_request_clamp(self):
+        requested = _resolve_default_permission_mode(True, True)
+        assert resolve_permission_mode(requested, allow_bypass=False) == DEFAULT_PERMISSION_MODE
+
     def test_default_permission_mode_unmanaged(self):
         assert _resolve_default_permission_mode() == DEFAULT_PERMISSION_MODE
 

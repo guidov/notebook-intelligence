@@ -20,6 +20,16 @@ describe('nextPermissionModeOnNotification', () => {
     ).toBe('default');
   });
 
+  it('keeps bypass on a reset when the user opted in to starting in it', () => {
+    expect(
+      nextPermissionModeOnNotification(
+        BYPASS_PERMISSIONS_MODE,
+        { mode: 'default', reset: true },
+        BYPASS_PERMISSIONS_MODE
+      )
+    ).toBe(BYPASS_PERMISSIONS_MODE);
+  });
+
   it('keeps an explicit non-bypass selection on a reset (#377)', () => {
     // The reconnect must not clobber the user's chosen mode.
     expect(

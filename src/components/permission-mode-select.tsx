@@ -42,16 +42,21 @@ function labelFor(trans: TranslationBundle, mode: string): string {
  * A `reset` notification (a fresh SDK session: skills reload, config change,
  * restart) must retire bypass but must NOT clobber an explicit non-bypass
  * selection the user already made, so a mid-session reconnect doesn't snap the
- * selector back to default (issue #377). A non-reset notification is an
- * authoritative server-driven switch (plan approval, the slash aliases) and
- * applies unconditionally.
+ * selector back to default (issue #377). `startMode` is the server-resolved
+ * starting mode: when that is bypass, the user opted in and a reset keeps it. A
+ * non-reset notification is an authoritative server-driven switch (plan
+ * approval, the slash aliases) and applies unconditionally.
  */
 export function nextPermissionModeOnNotification(
   current: string,
-  notification: { mode: string; reset: boolean }
+  notification: { mode: string; reset: boolean },
+  startMode: string = 'default'
 ): string {
   if (notification.reset) {
-    return current === BYPASS_PERMISSIONS_MODE ? notification.mode : current;
+    return current === BYPASS_PERMISSIONS_MODE &&
+      startMode !== BYPASS_PERMISSIONS_MODE
+      ? notification.mode
+      : current;
   }
   return notification.mode;
 }

@@ -1722,6 +1722,9 @@ function SettingsPanelComponentClaude(props: any) {
   const [showTurnUsage, setShowTurnUsage] = useState(
     nbiConfig.claudeSettings.show_turn_usage ?? false
   );
+  const [startInBypass, setStartInBypass] = useState(
+    nbiConfig.claudeSettings.start_in_bypass_permissions ?? false
+  );
   const { featurePolicies } = useNbiPolicies();
 
   useEffect(() => {
@@ -1742,7 +1745,8 @@ function SettingsPanelComponentClaude(props: any) {
         setting_sources: settingSources,
         tools: tools,
         continue_conversation: continueConversation,
-        show_turn_usage: showTurnUsage
+        show_turn_usage: showTurnUsage,
+        start_in_bypass_permissions: startInBypass
       }
     });
   };
@@ -1754,7 +1758,8 @@ function SettingsPanelComponentClaude(props: any) {
     settingSources,
     tools,
     continueConversation,
-    showTurnUsage
+    showTurnUsage,
+    startInBypass
   ]);
 
   return (
@@ -1960,6 +1965,46 @@ function SettingsPanelComponentClaude(props: any) {
                     )}
                     onClick={() => {
                       setContinueConversation(!continueConversation);
+                    }}
+                  ></CheckBoxItem>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="model-config-section">
+          <div className="model-config-section-header">
+            {trans.__('Tool permissions')}
+          </div>
+          <div className="model-config-section-body">
+            <div className="model-config-section-row">
+              <span id="nbi-start-in-bypass-warning" className="config-warning">
+                {featurePolicies.claude_bypass_permissions.enabled
+                  ? trans.__(
+                      'Every new chat starts in Bypass Permissions: every tool call runs without asking, including shell commands and file edits. Notebooks and files the agent reads can try to steer what it runs.'
+                    )
+                  : trans.__(
+                      'Bypass Permissions is not allowed on this server. To allow it, set c.NotebookIntelligence.claude_bypass_permissions_policy to user-choice in the Jupyter config, or NBI_CLAUDE_BYPASS_PERMISSIONS_POLICY in the environment, and restart.'
+                    )}
+              </span>
+            </div>
+            <div className="model-config-section-row">
+              <div className="model-config-section-column">
+                <div>
+                  <CheckBoxItem
+                    header={true}
+                    label={trans.__('Start in Bypass Permissions')}
+                    ariaDescribedBy="nbi-start-in-bypass-warning"
+                    checked={
+                      startInBypass &&
+                      featurePolicies.claude_bypass_permissions.enabled
+                    }
+                    disabled={
+                      !featurePolicies.claude_bypass_permissions.enabled
+                    }
+                    onClick={() => {
+                      setStartInBypass(!startInBypass);
                     }}
                   ></CheckBoxItem>
                 </div>
