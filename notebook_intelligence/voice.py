@@ -33,6 +33,8 @@ from jupyter_server.base.handlers import APIHandler
 from jupyter_server.utils import url_path_join
 from tornado.httpclient import AsyncHTTPClient, HTTPRequest
 
+from notebook_intelligence.math_speech import mark_spoken_math, restore_spoken_math
+
 if sys.version_info >= (3, 11):
     import tomllib
 else:
@@ -151,13 +153,13 @@ def _whisper_fields(transcribe: dict) -> dict:
 def clean_for_speech(markdown: str, pronunciations: tuple = ()) -> str:
     """Reduce a chat reply to what is worth saying aloud.
 
-    Code, tables, images and display math are dropped outright: they are on
-    screen, and nothing good comes of reading them out symbol by symbol.
+    Code, tables and images are dropped outright: they are on screen, and
+    nothing good comes of reading them out symbol by symbol. Maths is spoken.
     """
     text = re.sub(r"```[\s\S]*?```", "", markdown)
-    text = re.sub(r"\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]", "", text)
-    # An opening $ followed by a digit is a price, as in "$5 and $6".
-    text = re.sub(r"\\\(.*?\\\)|\$(?![\s\d])[^$\n]*?(?<!\s)\$", "the expression", text)
+    # Set aside before the markdown rules below, which would mangle a formula
+    # (its underscores, asterisks and angle brackets read as emphasis and tags).
+    text, spoken_math = mark_spoken_math(text)
     text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)
     text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
     text = re.sub(r"(?:https?|file)://\S+", "", text)
@@ -170,8 +172,10 @@ def clean_for_speech(markdown: str, pronunciations: tuple = ()) -> str:
     text = re.sub(r"\*\*([^*]+)\*\*|__([^_]+)__", lambda m: m.group(1) or m.group(2), text)
     text = re.sub(r"\*([^*\n]+)\*", r"\1", text)
     text = re.sub(r"<[^>]+>", "", text)
+    text = restore_spoken_math(text, spoken_math)
     for rule in pronunciations:
         text = rule.pattern.sub(rule.replacement, text)
+    text = re.sub(r"[ \t]*\n[ \t]*", "\n", text)
     text = re.sub(r"\n{2,}", "\n", text)
     text = re.sub(r"[ \t]+", " ", text)
     return text.strip()

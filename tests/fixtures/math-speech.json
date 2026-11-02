@@ -1,0 +1,287 @@
+{
+  "_readme": [
+    "Spoken-math parity between the two converters: lib/latexToSpeech.ts (audiobooks,",
+    "aria-labels) and livekit-agent/agent_utils.py::latex_to_spoken (the voice agent).",
+    "They are independent regex tables and had drifted with nothing comparing them.",
+    "",
+    "\"agreed\" must produce the same words on both sides.",
+    "",
+    "\"divergent\" is now only what the two surfaces should say differently, and each",
+    "entry carries the reason. Both remaining causes come down to audience: the agent",
+    "feeds a TTS engine, latexToAriaLabel feeds a screen reader, and they need",
+    "different text for the same mathematics. Anything appearing here without such a",
+    "reason is drift and should be reconciled rather than recorded.",
+    "",
+    "Asserted by lib/math-speech-parity.test.ts and livekit-agent/test_math_speech_parity.py."
+  ],
+  "agreed": [
+    {
+      "latex": "x^2",
+      "spoken": "x squared"
+    },
+    {
+      "latex": "x^3",
+      "spoken": "x cubed"
+    },
+    {
+      "latex": "x_1",
+      "spoken": "x sub 1"
+    },
+    {
+      "latex": "\\alpha",
+      "spoken": "alpha"
+    },
+    {
+      "latex": "\\beta",
+      "spoken": "beta"
+    },
+    {
+      "latex": "\\pi",
+      "spoken": "pi"
+    },
+    {
+      "latex": "\\sigma",
+      "spoken": "sigma"
+    },
+    {
+      "latex": "\\infty",
+      "spoken": "infinity"
+    },
+    {
+      "latex": "\\partial",
+      "spoken": "partial"
+    },
+    {
+      "latex": "\\approx",
+      "spoken": "approximately"
+    },
+    {
+      "latex": "\\pm",
+      "spoken": "plus or minus"
+    },
+    {
+      "latex": "\\hat{x}",
+      "spoken": "x hat"
+    },
+    {
+      "latex": "\\vec{v}",
+      "spoken": "vector v"
+    },
+    {
+      "latex": "\\bar{y}",
+      "spoken": "y bar"
+    },
+    {
+      "latex": "\\tilde{z}",
+      "spoken": "z tilde"
+    },
+    {
+      "latex": "\\dot{q}",
+      "spoken": "q dot"
+    },
+    {
+      "latex": "\\ddot{q}",
+      "spoken": "q double dot"
+    },
+    {
+      "latex": "\\sqrt{2}",
+      "spoken": "square root of 2"
+    },
+    {
+      "latex": "\\sum",
+      "spoken": "sum"
+    },
+    {
+      "latex": "\\int",
+      "spoken": "integral"
+    },
+    {
+      "latex": "\\nabla",
+      "spoken": "del"
+    },
+    {
+      "latex": "K'",
+      "spoken": "K prime"
+    },
+    {
+      "latex": "x''",
+      "spoken": "x double prime"
+    },
+    {
+      "latex": "x^{\\prime}",
+      "spoken": "x prime"
+    },
+    {
+      "latex": "\\tau'",
+      "spoken": "tau prime"
+    },
+    {
+      "latex": "f(x)",
+      "spoken": "f of (x)"
+    },
+    {
+      "latex": "f'(x)",
+      "spoken": "f prime of (x)"
+    },
+    {
+      "latex": "\\tau(x', y, z, t)",
+      "spoken": "tau of (x prime, y, z, t)"
+    },
+    {
+      "latex": "u(x, t)",
+      "spoken": "the function u of (x, t)"
+    },
+    {
+      "latex": "\\sin(x)",
+      "spoken": "sine of (x)"
+    },
+    {
+      "latex": "x(t)",
+      "spoken": "x(t)"
+    },
+    {
+      "latex": "\\text{BS}_z(F, y)",
+      "spoken": "BS sub z of (F, y)"
+    },
+    {
+      "latex": "F \\in \\mathcal{F}",
+      "spoken": "F in script F"
+    },
+    {
+      "latex": "\\int_0^1 f(x) dx",
+      "spoken": "integral from 0 to 1 of f of (x) dx"
+    },
+    {
+      "latex": "\\text{CRPS}(F, y)",
+      "spoken": "CRPS of (F, y)"
+    },
+    {
+      "latex": "\\int_{0}^{\\infty} g(z) dz",
+      "spoken": "integral from 0 to infinity of g of (z) dz"
+    },
+    {
+      "latex": "1\\{y \\le z\\}",
+      "spoken": "the indicator of (y less than or equal to z)"
+    },
+    {
+      "latex": "s(x, y)",
+      "spoken": "the function s of (x, y)"
+    },
+    {
+      "latex": "|x|",
+      "spoken": "the absolute value of (x)"
+    },
+    {
+      "latex": "\\sqrt[3]{x}",
+      "spoken": "cube root of x"
+    },
+    {
+      "latex": "\\frac{3}{4}",
+      "spoken": "three quarters"
+    },
+    {
+      "latex": "\\frac{1}{2}",
+      "spoken": "one half"
+    },
+    {
+      "latex": "\\cos \\theta",
+      "spoken": "cosine theta"
+    },
+    {
+      "latex": "\\sinh x",
+      "spoken": "hyperbolic sine x"
+    },
+    {
+      "latex": "x \\therefore y",
+      "spoken": "x therefore y"
+    },
+    {
+      "latex": "18^\\circ\\mathrm{C}",
+      "spoken": "18 degrees Celsius"
+    },
+    {
+      "latex": "5\\,\\mathrm{km}",
+      "spoken": "5 kilometres"
+    },
+    {
+      "latex": "3\\,\\mu\\mathrm{m}",
+      "spoken": "3 micrometres"
+    },
+    {
+      "latex": "50\\,\\text{Hz}",
+      "spoken": "50 hertz"
+    },
+    {
+      "latex": "X_{CO_2}",
+      "spoken": "X sub C O 2"
+    },
+    {
+      "latex": "[CH_4]_{produced}",
+      "spoken": "[ C H 4 ] sub produced"
+    },
+    {
+      "latex": "CO_2 \\rightarrow CO",
+      "spoken": "C O 2 gives C O"
+    },
+    {
+      "latex": "CO_2 \\rightleftharpoons CH_4",
+      "spoken": "C O 2 is in equilibrium with C H 4"
+    },
+    {
+      "latex": "\\frac{x^{2}}{y}",
+      "spoken": "x squared over y"
+    },
+    {
+      "latex": "T_0^{2}",
+      "spoken": "T sub 0 squared"
+    },
+    {
+      "latex": "\\sqrt{\\hat{p}}",
+      "spoken": "square root of p hat"
+    }
+  ],
+  "divergent": [
+    {
+      "latex": "\\frac{a}{b}",
+      "typescript": "a over b",
+      "python": "ay over b",
+      "note": "Deliberate, not drift. The agent rewrites a standalone `a` as \"ay\" so a TTS engine says the letter rather than the article \"uh\". That is right for a speech engine and wrong for an aria-label, where a screen reader would read \"ay\" literally, so the TypeScript side keeps \"a\"."
+    },
+    {
+      "latex": "a \\times b",
+      "typescript": "a times b",
+      "python": "ay times b",
+      "note": "Deliberate, not drift. The agent rewrites a standalone `a` as \"ay\" so a TTS engine says the letter rather than the article \"uh\". That is right for a speech engine and wrong for an aria-label, where a screen reader would read \"ay\" literally, so the TypeScript side keeps \"a\"."
+    },
+    {
+      "latex": "a \\leq b",
+      "typescript": "a less than or equal to b",
+      "python": "ay less than or equal to b",
+      "note": "Deliberate, not drift. The agent rewrites a standalone `a` as \"ay\" so a TTS engine says the letter rather than the article \"uh\". That is right for a speech engine and wrong for an aria-label, where a screen reader would read \"ay\" literally, so the TypeScript side keeps \"a\"."
+    },
+    {
+      "latex": "a \\geq b",
+      "typescript": "a greater than or equal to b",
+      "python": "ay greater than or equal to b",
+      "note": "Deliberate, not drift. The agent rewrites a standalone `a` as \"ay\" so a TTS engine says the letter rather than the article \"uh\". That is right for a speech engine and wrong for an aria-label, where a screen reader would read \"ay\" literally, so the TypeScript side keeps \"a\"."
+    },
+    {
+      "latex": "a = b",
+      "typescript": "a = b",
+      "python": "ay equals b",
+      "note": "Deliberate. latexToSpeech spells operators out only under spokenOperators, which the audiobook path sets; aria-labels keep the symbol because a screen reader announces it itself."
+    },
+    {
+      "latex": "a + b",
+      "typescript": "a + b",
+      "python": "ay plus b",
+      "note": "Deliberate. latexToSpeech spells operators out only under spokenOperators, which the audiobook path sets; aria-labels keep the symbol because a screen reader announces it itself."
+    },
+    {
+      "latex": "Al_2O_3",
+      "typescript": "A L 2 O 3",
+      "python": "ay L 2 O 3",
+      "note": "The same deliberate split as the standalone `a`: the agent writes the letter A as \"ay\" so a TTS engine says the letter; the TypeScript side keeps \"A\", which also serves aria-labels."
+    }
+  ]
+}
