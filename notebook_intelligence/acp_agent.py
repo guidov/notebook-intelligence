@@ -896,22 +896,8 @@ class AcpAgentClient:
         spec = self.agent_spec
         try:
             env = self._child_env(spec)
-            cmd = resolve_acp_agent_command(spec, workspace_root=workdir)
             launch_cwd = self._adapter_cwd()
-            validate_acp_adapter_runtime(
-                cmd, env_path=env.get("PATH", os.defpath), cwd=launch_cwd,
-                workspace_root=workdir if "NBI_ACP_AGENT_COMMAND" not in os.environ else None,
-            )
-            if spec.id == "codex":
-                # First, so they stay clear of the pins that follow.
-                cmd += codex_auth_args(spec.api_key_env if self._api_key(spec) else "")
-                cmd += codex_approval_args(
-                    False
-                    if self._force_safe_mode
-                    else bool(self.acp_settings.get("full_access", False))
-                )
-                # acp_settings folds in the environment overrides too.
-                cmd += codex_model_args(self.acp_settings)
+            cmd = self._launch_command(spec, env, workdir, launch_cwd)
             log.info("Starting ACP agent (%s): %s", spec.id, " ".join(cmd))
             self._proc = await asyncio.create_subprocess_exec(
                 *cmd, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
@@ -932,9 +918,10 @@ class AcpAgentClient:
             self._agent_capabilities = getattr(init, "agent_capabilities", None)
             await self._authenticate(init)
             sess = await self._conn.new_session(
-                cwd=workdir, mcp_servers=self._mcp_servers()
+                cwd=workdir, mcp_servers=self._mcp_servers(), **self._session_meta()
             )
             self._session_id = sess.session_id
+            await self._configure_session()
             log.info("ACP agent session ready: %s", self._session_id)
         except Exception as e:
             self._start_error = f"ACP agent session failed: {e}"
@@ -947,6 +934,31 @@ class AcpAgentClient:
             await self._shutdown.wait()
         finally:
             await self._teardown()
+
+    def _launch_command(self, spec: AcpAgentSpec, env: dict, workdir: str, launch_cwd: str) -> list[str]:
+        cmd = resolve_acp_agent_command(spec, workspace_root=workdir)
+        validate_acp_adapter_runtime(
+            cmd, env_path=env.get("PATH", os.defpath), cwd=launch_cwd,
+            workspace_root=workdir if "NBI_ACP_AGENT_COMMAND" not in os.environ else None,
+        )
+        if spec.id == "codex":
+            # First, so they stay clear of the pins that follow.
+            cmd += codex_auth_args(spec.api_key_env if self._api_key(spec) else "")
+            cmd += codex_approval_args(
+                False
+                if self._force_safe_mode
+                else bool(self.acp_settings.get("full_access", False))
+            )
+            # acp_settings folds in the environment overrides too.
+            cmd += codex_model_args(self.acp_settings)
+        return cmd
+
+    def _session_meta(self) -> dict:
+        """Agent-specific ``_meta`` fields for session create and load."""
+        return {}
+
+    async def _configure_session(self) -> None:
+        """Apply per-session settings once a session exists."""
 
     def _api_key(self, spec: AcpAgentSpec) -> str:
         return (self.acp_settings.get("api_key") or "").strip() \
@@ -1109,9 +1121,10 @@ class AcpAgentClient:
 
     async def _new_session_coro(self):
         sess = await self._conn.new_session(
-            cwd=get_jupyter_root_dir(), mcp_servers=self._mcp_servers()
+            cwd=get_jupyter_root_dir(), mcp_servers=self._mcp_servers(), **self._session_meta()
         )
         self._session_id = sess.session_id
+        await self._configure_session()
         if self._client is not None:
             self._client._tool_state.clear()
             self._client._tool_perf_spans.clear()
@@ -1182,9 +1195,10 @@ class AcpAgentClient:
         # "resumed" notice instead, exactly like Claude-mode resume.
         await self._conn.load_session(
             cwd=get_jupyter_root_dir(), session_id=session_id,
-            mcp_servers=self._mcp_servers(),
+            mcp_servers=self._mcp_servers(), **self._session_meta(),
         )
         self._session_id = session_id
+        await self._configure_session()
         if self._client is not None:
             self._client._tool_state.clear()
             self._client._tool_perf_spans.clear()
@@ -1325,7 +1339,10 @@ class AcpAgentChatParticipant(BaseChatParticipant):
     def __init__(self, host: Host):
         super().__init__()
         self._host = host
-        self._client = AcpAgentClient(host)
+        self._client = self._create_client(host)
+
+    def _create_client(self, host: Host) -> AcpAgentClient:
+        return AcpAgentClient(host)
 
     @property
     def _spec(self) -> AcpAgentSpec:

@@ -12,6 +12,7 @@ NBI is free and open-source. Connect it to a free or paid LLM provider of your c
 - [Feature highlights](#feature-highlights)
   - [Claude mode](#claude-mode)
   - [Discuss and Code modes](#discuss-and-code-modes)
+  - [Agy mode](#agy-mode)
   - [ACP agent mode](#acp-agent-mode)
   - [Chatbook](#chatbook)
   - [Code generation with inline chat](#code-generation-with-inline-chat)
@@ -164,6 +165,16 @@ The dropdown under the chat box picks how the assistant works, and switching kee
 In **Code** mode, the built-in AI agent creates, edits, and executes notebooks for you interactively. It can detect issues in cells and fix them.
 
 ![Code mode](media/agent-mode.gif)
+
+### Agy mode
+
+Agy mode routes chat through the [Antigravity CLI](https://antigravity.google/) (`agy`), using its `agy acp` server. It works from your existing `agy` sign-in, so it needs no API key. Enable it on the **Agy** settings tab. Agy mode, Claude mode and ACP mode are mutually exclusive.
+
+The agent can work in the open notebook through the Jupyter tools (create notebooks, add and run cells), which are added for each session and leave your `agy` configuration unchanged. It also starts any MCP servers in your global `agy` configuration.
+
+**Agy runs every tool without asking for approval**, including shell commands and file edits, and content it reads can try to steer what it runs. There is no read-only or plan option. **Run in a sandbox**, on by default, restricts its terminal commands. The **Model** field takes an id such as `gemini-3.8-flash`; an id the agent rejects stops the session from starting.
+
+The `agy` binary is found on the JupyterLab server's `PATH`, or through `NBI_AGY_CLI_PATH`. Past Agy sessions are listed by the chat header's history button.
 
 ### ACP agent mode
 

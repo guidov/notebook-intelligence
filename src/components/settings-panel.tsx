@@ -10,7 +10,6 @@ import copySvgstr from '../../style/icons/copy.svg';
 import claudeSvgStr from '../../style/icons/claude.svg';
 import openaiSvgStr from '../../style/icons/openai.svg';
 import {
-  AgyMode,
   ClaudeModelType,
   ClaudeToolType,
   ICellOutputFeatureFlag,
@@ -2374,37 +2373,22 @@ function SettingsPanelComponentModels(props: any) {
   );
 }
 
-const AGY_MODES: {
-  id: AgyMode;
-  label: (trans: TranslationBundle) => string;
-}[] = [
-  { id: 'plan', label: trans => trans.__('Plan (read-only)') },
-  { id: 'accept-edits', label: trans => trans.__('Accept edits') },
-  { id: 'auto', label: trans => trans.__('Auto') }
-];
-
 function SettingsPanelComponentAgy() {
   const trans = useTrans();
   const saved = NBIAPI.config.agySettings;
   const [enabled, setEnabled] = useState(saved.enabled === true);
   const [model, setModel] = useState(saved.model ?? '');
-  const [mode, setMode] = useState<AgyMode>(saved.mode ?? 'plan');
   const [sandbox, setSandbox] = useState(saved.sandbox ?? true);
-  const [continueConversation, setContinueConversation] = useState(
-    saved.continue_conversation === true
-  );
 
   useEffect(() => {
     NBIAPI.setConfig({
       agy_settings: {
         enabled,
         model,
-        mode,
-        sandbox,
-        continue_conversation: continueConversation
+        sandbox
       }
     });
-  }, [enabled, model, mode, sandbox, continueConversation]);
+  }, [enabled, model, sandbox]);
 
   return (
     <div className="config-dialog agy-mode-config-dialog">
@@ -2443,32 +2427,17 @@ function SettingsPanelComponentAgy() {
             <div className="model-config-section-row">
               <span id="agy-mode-warning" className="config-warning">
                 {trans.__(
-                  'Agy runs tools without asking for approval. Plan mode is read-only; Accept edits and Auto let it change files and run commands. The sandbox restricts what the agent can reach.'
+                  'Agy runs every tool without asking for approval, including shell commands, file edits and the Jupyter tools. Notebooks and files it reads can try to steer what it runs. The sandbox restricts its terminal commands.'
                 )}
               </span>
             </div>
             <div className="model-config-section-row">
               <div className="model-config-section-column">
-                <label htmlFor="agy-mode-select">{trans.__('Mode')}</label>
-                <select
-                  id="agy-mode-select"
-                  className="jp-mod-styled"
-                  aria-describedby="agy-mode-warning"
-                  value={mode}
-                  onChange={event => setMode(event.target.value as AgyMode)}
-                >
-                  {AGY_MODES.map(option => (
-                    <option key={option.id} value={option.id}>
-                      {option.label(trans)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="model-config-section-column">
                 <label htmlFor="agy-model-input">{trans.__('Model')}</label>
                 <input
                   id="agy-model-input"
                   className="jp-mod-styled"
+                  aria-describedby="agy-mode-warning"
                   value={model}
                   placeholder={trans.__('Default')}
                   onChange={event => setModel(event.target.value)}
@@ -2481,15 +2450,6 @@ function SettingsPanelComponentAgy() {
                   label={trans.__('Run in a sandbox')}
                   checked={sandbox}
                   onClick={() => setSandbox(!sandbox)}
-                ></CheckBoxItem>
-              </div>
-            </div>
-            <div className="model-config-section-row">
-              <div className="model-config-section-column">
-                <CheckBoxItem
-                  label={trans.__('Remember conversation history')}
-                  checked={continueConversation}
-                  onClick={() => setContinueConversation(!continueConversation)}
                 ></CheckBoxItem>
               </div>
             </div>

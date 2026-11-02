@@ -349,14 +349,10 @@ export interface IModelProfile {
   claude_settings?: IClaudeEndpoint;
 }
 
-export type AgyMode = 'plan' | 'accept-edits' | 'auto';
-
 export interface IAgySettings {
   enabled?: boolean;
   model?: string;
-  mode?: AgyMode;
   sandbox?: boolean;
-  continue_conversation?: boolean;
 }
 
 export class NBIConfig {

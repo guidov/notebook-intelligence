@@ -15,7 +15,6 @@ from notebook_intelligence.api import ButtonData, ChatModel, ChatbookContextProv
 from notebook_intelligence.base_chat_participant import BaseChatParticipant
 from notebook_intelligence.config import NBIConfig
 from notebook_intelligence.github_copilot_chat_participant import GithubCopilotChatParticipant
-from notebook_intelligence.agy import AgyChatParticipant
 from notebook_intelligence.claude import CLAUDE_CODE_CHAT_PARTICIPANT_ID, ClaudeCodeChatParticipant, ClaudeCodeInlineCompletionModel, fetch_claude_models, get_claude_models, reset_inline_completion_credential_warning, warn_inline_completion_model_unavailable_once, warn_no_inline_completion_credential_once
 from notebook_intelligence.llm_providers.github_copilot_llm_provider import GitHubCopilotLLMProvider
 from notebook_intelligence.llm_providers.litellm_compatible_llm_provider import LiteLLMCompatibleLLMProvider
@@ -168,7 +167,8 @@ class AIServiceManager(Host):
         self._claude_code_chat_participant.websocket_connector = _websocket_connector
         if self._acp_chat_participant is not None:
             self._acp_chat_participant.websocket_connector = _websocket_connector
-        self._agy_chat_participant.websocket_connector = _websocket_connector
+        if self._agy_chat_participant is not None:
+            self._agy_chat_participant.websocket_connector = _websocket_connector
 
     def initialize(self):
         self.chat_participants = {}
@@ -176,7 +176,7 @@ class AIServiceManager(Host):
         # Created lazily the first time ACP mode is active so the ACP SDK
         # import stays off the startup path (#378).
         self._acp_chat_participant = None
-        self._agy_chat_participant = AgyChatParticipant(self)
+        self._agy_chat_participant = None
         self._chatbook_acp_client = None
         self.register_llm_provider(GitHubCopilotLLMProvider())
         self.register_llm_provider(self._openai_compatible_llm_provider)
@@ -306,10 +306,8 @@ class AIServiceManager(Host):
             self.unregister_chat_participant(self._acp_chat_participant)
 
         if self.is_agy_mode:
-            if self._agy_chat_participant.id not in self.chat_participants:
-                self.register_chat_participant(self._agy_chat_participant)
-            self._default_chat_participant = self._agy_chat_participant
-        else:
+            self._default_chat_participant = self._ensure_agy_participant()
+        elif self._agy_chat_participant is not None:
             self.unregister_chat_participant(self._agy_chat_participant)
 
         self.chat_participants[DEFAULT_CHAT_PARTICIPANT_ID] = self._default_chat_participant
@@ -324,6 +322,17 @@ class AIServiceManager(Host):
         if self._acp_chat_participant.id not in self.chat_participants:
             self.register_chat_participant(self._acp_chat_participant)
         return self._acp_chat_participant
+
+    def _ensure_agy_participant(self):
+        """Create (lazily, to keep the ACP import off the startup path) and
+        register the Agy participant, returning it."""
+        if self._agy_chat_participant is None:
+            from notebook_intelligence.agy import AgyChatParticipant
+            self._agy_chat_participant = AgyChatParticipant(self)
+            self._agy_chat_participant.websocket_connector = self._websocket_connector
+        if self._agy_chat_participant.id not in self.chat_participants:
+            self.register_chat_participant(self._agy_chat_participant)
+        return self._agy_chat_participant
 
     def restart_acp_client(self):
         """Drop the running ACP subprocess (if any) so the next request
@@ -527,7 +536,13 @@ class AIServiceManager(Host):
     def restart_agy_client(self):
         """Drop the running agy subprocess so the next turn relaunches it with
         the current agy_settings."""
-        self._agy_chat_participant.restart_client()
+        if self._agy_chat_participant is not None:
+            self._agy_chat_participant.restart_client()
+
+    @property
+    def server_connection(self) -> tuple[str, str]:
+        """This Jupyter server's (url, token), for subprocesses that call back."""
+        return self._options.get("server_url", ""), self._options.get("server_token", "")
 
     @property
     def perf_backend_label(self) -> str:
@@ -542,6 +557,8 @@ class AIServiceManager(Host):
         """
         if self.is_acp_mode:
             return "acp"
+        if self.is_agy_mode:
+            return "agy"
         if self.is_claude_code_mode:
             return "claude"
         # Tolerant of a hand-edited config: this runs on the chat path, and
@@ -712,7 +729,7 @@ class AIServiceManager(Host):
         # label the span with a backend this dispatch is not using.
         dispatch_label = self.perf_backend_label
         trans = i18n.response_bundle(response)
-        if not is_claude_code_mode and not is_acp_mode and self.chat_model is None:
+        if self.active_agent_mode is None and self.chat_model is None:
             response.stream(MarkdownData(trans.__("Chat model is not set!")))
             response.stream(ButtonData(trans._p("chat button", "Configure"), "notebook-intelligence:open-configuration-dialog"))
             response.finish()

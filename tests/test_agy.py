@@ -1,85 +1,89 @@
-import json
-from unittest.mock import Mock
+import asyncio
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
-from notebook_intelligence.agy import (
-    TurnTranslator,
-    agy_launch_args,
-    agy_mode,
-    tool_title,
-    user_turn_line,
-)
-from notebook_intelligence.api import MarkdownPartData, ToolCallData
+from notebook_intelligence import agy as agy_module
+from notebook_intelligence.agy import AGY_AGENT_SPEC, AgyClient, agy_launch_args
+from notebook_intelligence.claude import get_current_response, get_ui_tools_secret
 
 
-
-def _step(**fields):
-    return {"event": "step_update", "step_update": {"conversation_id": "c1", **fields}}
-
-
-class TestLaunchArgs:
-    def test_defaults_to_plan_mode_in_a_sandbox(self):
-        args = agy_launch_args("/bin/agy", {}, None)
-        assert args[args.index("--mode") + 1] == "plan"
-        assert "--sandbox" in args
-        assert "--continue" not in args
-
-    def test_unknown_mode_falls_back_to_plan(self):
-        assert agy_mode({"mode": "yolo"}) == "plan"
-
-    def test_model_and_mode_are_passed_through(self):
-        args = agy_launch_args("/bin/agy", {"model": " gemini-x ", "mode": "auto", "sandbox": False}, None)
-        assert args[args.index("--model") + 1] == "gemini-x"
-        assert args[args.index("--mode") + 1] == "auto"
-        assert "--sandbox" not in args
-
-    def test_known_conversation_wins_over_continue(self):
-        args = agy_launch_args("/bin/agy", {"continue_conversation": True}, "abc")
-        assert args[args.index("--conversation") + 1] == "abc"
-        assert "--continue" not in args
-
-    def test_continue_without_a_known_conversation(self):
-        assert "--continue" in agy_launch_args("/bin/agy", {"continue_conversation": True}, None)
+def _client(settings=None, connection=("http://host:8888/", "tok")):
+    host = SimpleNamespace(
+        websocket_connector=None,
+        nbi_config=SimpleNamespace(agy_settings=settings or {}, nbi_user_dir="/nbi"),
+        server_connection=connection,
+    )
+    return AgyClient(host)
 
 
-def test_user_turn_line_is_one_json_line():
-    line = user_turn_line("hi\nthere")
-    assert line.endswith("\n") and line.count("\n") == 1
-    assert json.loads(line) == {"event": "user", "message": {"content": "hi\nthere"}}
+class TestLaunch:
+    def test_runs_without_asking_in_a_sandbox_by_default(self):
+        assert agy_launch_args("/bin/agy", {}) == [
+            "/bin/agy", "acp", "--dangerously-skip-permissions", "--sandbox",
+        ]
+
+    def test_sandbox_can_be_turned_off(self):
+        assert "--sandbox" not in agy_launch_args("/bin/agy", {"sandbox": False})
+
+    def test_missing_cli_names_the_override(self, monkeypatch):
+        monkeypatch.setattr(agy_module, "resolve_agy_cli_path", lambda: None)
+        client = _client()
+        try:
+            client._launch_command(AGY_AGENT_SPEC, {}, "/w", "/w")
+        except RuntimeError as e:
+            assert "NBI_AGY_CLI_PATH" in str(e)
+        else:
+            raise AssertionError("expected RuntimeError")
+
+    def test_launches_in_the_jupyter_root_because_tools_ignore_session_cwd(self, monkeypatch):
+        monkeypatch.setattr(agy_module, "get_jupyter_root_dir", lambda: "/root/dir")
+        assert _client()._adapter_cwd() == "/root/dir"
 
 
-def test_tool_title_prefers_the_command():
-    assert tool_title("run_command", {"CommandLine": "echo test"}) == "run_command: echo test"
-    assert tool_title("finish", {}) == "finish"
+class TestSession:
+    def test_never_authenticates_because_the_cli_holds_the_sign_in(self):
+        client = _client()
+        client._conn = Mock(authenticate=AsyncMock())
+        asyncio.run(client._authenticate(SimpleNamespace(auth_methods=[Mock(id="oauth-personal")])))
+        client._conn.authenticate.assert_not_called()
+
+    def test_jupyter_tools_point_at_this_servers_relay(self):
+        server = _client()._mcp_servers()[0]
+        env = {e.name: e.value for e in server.env}
+        assert server.name == "nbi"
+        assert env["NBI_UI_TOOLS_URL"] == "http://host:8888/notebook-intelligence/ui-tools"
+        assert env["NBI_UI_TOOLS_TOKEN"] == "tok"
+        assert env["NBI_UI_TOOLS_SECRET"] == get_ui_tools_secret()
+
+    def test_system_prompt_mentions_the_nbi_tools(self, monkeypatch):
+        monkeypatch.setattr(agy_module, "get_jupyter_root_dir", lambda: "/root/dir")
+        append = _client()._session_meta()["antigravity"]["systemPrompt"]["append"]
+        assert "'nbi' MCP server" in append
+
+    def test_configured_model_is_applied_to_the_session(self):
+        client = _client({"model": " gemini-3.8-flash "})
+        client._conn = Mock(set_config_option=AsyncMock())
+        client._session_id = "s1"
+        asyncio.run(client._configure_session())
+        client._conn.set_config_option.assert_awaited_once_with(
+            config_id="model", session_id="s1", value="gemini-3.8-flash"
+        )
+
+    def test_blank_model_leaves_the_agents_default(self):
+        client = _client({"model": " "})
+        client._conn = Mock(set_config_option=AsyncMock())
+        asyncio.run(client._configure_session())
+        client._conn.set_config_option.assert_not_called()
 
 
-class TestTurnTranslator:
-    def _translator(self):
-        response = Mock()
-        response.message_id = "m1"
-        return TurnTranslator(response), response
-
-    def test_text_deltas_stream_as_markdown_parts(self):
-        translator, response = self._translator()
-        translator.handle(_step(step_index=1, state="ACTIVE", step_type="agent_response", text_delta="ok"))
-        part = response.stream.call_args.args[0]
-        assert isinstance(part, MarkdownPartData) and part.content == "ok"
-
-    def test_tool_step_becomes_a_card_that_completes(self):
-        translator, response = self._translator()
-        info = {"name": "run_command", "parameters": {"CommandLine": "ls"}}
-        translator.handle(_step(step_index=2, state="ACTIVE", step_type="tool", tool_name="run_command", tool_info=info))
-        translator.handle(_step(step_index=2, state="DONE", step_type="tool", tool_name="run_command", tool_info=info))
-        first, second = (c.args[0] for c in response.stream.call_args_list)
-        assert isinstance(first, ToolCallData) and first.status == "in_progress"
-        assert second.id == first.id and second.status == "completed"
-        assert second.kind == "execute" and second.title == "run_command: ls"
-
-    def test_result_ends_the_turn_and_records_the_conversation(self):
-        translator, _ = self._translator()
-        done = translator.handle({"event": "result", "result": {"conversation_id": "c9", "status": "SUCCESS"}})
-        assert done and translator.error is None and translator.conversation_id == "c9"
-
-    def test_failed_result_reports_the_error(self):
-        translator, _ = self._translator()
-        translator.handle({"event": "result", "result": {"status": "ERROR", "error": "boom"}})
-        assert translator.error == "boom"
+def test_query_exposes_the_turn_to_the_jupyter_tools_only_while_it_runs(monkeypatch):
+    seen = []
+    monkeypatch.setattr(
+        agy_module.AcpAgentClient,
+        "query",
+        lambda self, request, response: seen.append(get_current_response()) or "err",
+    )
+    response = Mock()
+    assert _client().query(Mock(), response) == "err"
+    assert seen == [response]
+    assert get_current_response() is None

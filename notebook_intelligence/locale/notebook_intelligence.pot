@@ -268,10 +268,6 @@ msgstr ""
 msgid "**%1** server tools:"
 msgstr ""
 
-#: notebook_intelligence/agy.py
-msgid "**Agy error:** %1"
-msgstr ""
-
 #: notebook_intelligence/claude.py
 msgid "**Bash command blocked: hidden Unicode bidirectional controls detected (%1).**"
 msgstr ""
@@ -362,10 +358,6 @@ msgstr ""
 
 #: src/chat-sidebar.tsx
 msgid "Accept"
-msgstr ""
-
-#: src/components/settings-panel.tsx
-msgid "Accept edits"
 msgstr ""
 
 #: src/components/skills-panel.tsx
@@ -465,7 +457,7 @@ msgid "Agy mode"
 msgstr ""
 
 #: src/components/settings-panel.tsx
-msgid "Agy runs tools without asking for approval. Plan mode is read-only; Accept edits and Auto let it change files and run commands. The sandbox restricts what the agent can reach."
+msgid "Agy runs every tool without asking for approval, including shell commands, file edits and the Jupyter tools. Notebooks and files it reads can try to steer what it runs. The sandbox restricts its terminal commands."
 msgstr ""
 
 #: src/components/skills-panel.tsx
@@ -538,10 +530,6 @@ msgstr ""
 
 #: src/components/perf-panel.tsx
 msgid "Attribute detail"
-msgstr ""
-
-#: src/components/settings-panel.tsx
-msgid "Auto"
 msgstr ""
 
 #: src/components/voice-controls.tsx
@@ -712,6 +700,10 @@ msgstr ""
 
 #: notebook_intelligence/readiness.py
 msgid "Chat is served by ACP agent mode."
+msgstr ""
+
+#: notebook_intelligence/readiness.py
+msgid "Chat is served by Agy mode."
 msgstr ""
 
 #: notebook_intelligence/readiness.py
@@ -1674,6 +1666,10 @@ msgstr ""
 msgid "Install the Claude Code CLI and make sure it is on the PATH of the process running JupyterLab, or set NBI_CLAUDE_CLI_PATH to its absolute path and restart."
 msgstr ""
 
+#: notebook_intelligence/readiness.py
+msgid "Install the agy CLI and make sure it is on the PATH of the process running JupyterLab, or set NBI_AGY_CLI_PATH to its absolute path and restart."
+msgstr ""
+
 #: src/components/plugins-panel.tsx src/components/skills-panel.tsx
 msgid "Installing…"
 msgstr ""
@@ -1808,10 +1804,6 @@ msgstr ""
 
 #: src/components/perf-panel.tsx
 msgid "Measures this machine rather than a turn: filesystem latency and throughput for the config and %1 directories, interpreter and CLI cold-start cost, and host contention. It writes and deletes small temporary files in the directories it measures."
-msgstr ""
-
-#: src/components/settings-panel.tsx
-msgid "Mode"
 msgstr ""
 
 #: notebook_intelligence/llm_providers/property_labels.py src/components/settings-panel.tsx
@@ -2188,10 +2180,6 @@ msgstr ""
 
 #: notebook_intelligence/readiness.py
 msgid "Pick a model from the dropdown in NBI Settings. A pinned NBI_CHAT_MODEL_ID that the endpoint no longer serves will fail on every turn."
-msgstr ""
-
-#: src/components/settings-panel.tsx
-msgid "Plan (read-only)"
 msgstr ""
 
 #: src/components/plugins-panel.tsx
@@ -2912,6 +2900,10 @@ msgstr ""
 msgid "The agy CLI was not found on the PATH of the JupyterLab server. Install it, or set NBI_AGY_CLI_PATH and restart."
 msgstr ""
 
+#: notebook_intelligence/readiness.py
+msgid "The agy CLI was not found."
+msgstr ""
+
 #: src/chat-sidebar.tsx
 msgid "The assistant no longer remembers the conversation above."
 msgstr ""
@@ -3012,7 +3004,7 @@ msgstr ""
 msgid "Thinking (%1 s)"
 msgstr ""
 
-#: notebook_intelligence/acp_agent.py notebook_intelligence/agy.py notebook_intelligence/base_chat_participant.py notebook_intelligence/claude.py notebook_intelligence/mcp_manager.py
+#: notebook_intelligence/acp_agent.py notebook_intelligence/base_chat_participant.py notebook_intelligence/claude.py notebook_intelligence/mcp_manager.py
 msgid "Thinking…"
 msgstr ""
 
@@ -3068,7 +3060,7 @@ msgstr ""
 msgid "This skill is managed by the organization manifest and is read-only. Changes will be overwritten on the next sync."
 msgstr ""
 
-#: notebook_intelligence/acp_agent.py notebook_intelligence/agy.py
+#: notebook_intelligence/acp_agent.py
 msgid "Tool call"
 msgstr ""
 
@@ -4084,6 +4076,11 @@ msgstr ""
 #: notebook_intelligence/readiness.py
 msgctxt "readiness check"
 msgid "Agent credentials"
+msgstr ""
+
+#: notebook_intelligence/readiness.py
+msgctxt "readiness check"
+msgid "Agy CLI"
 msgstr ""
 
 #: notebook_intelligence/readiness.py

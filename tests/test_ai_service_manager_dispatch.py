@@ -49,6 +49,7 @@ def _make_manager():
     config = Mock()
     config.claude_settings = {"enabled": False}
     config.acp_settings = {"enabled": False}
+    config.agy_settings = {"enabled": False}
     manager._nbi_config = config
     manager._chat_model = Mock()
 

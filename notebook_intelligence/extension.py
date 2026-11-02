@@ -2625,8 +2625,8 @@ class ClaudeSessionsResumeHandler(APIHandler):
 
 
 def _acp_participant_or_none():
-    """The active ACP participant, or None when ACP mode is not active."""
-    if not ai_service_manager.is_acp_mode:
+    """The active ACP-backed participant (ACP or Agy mode), or None."""
+    if ai_service_manager.active_agent_mode not in ("acp", "agy"):
         return None
     participant = ai_service_manager.default_chat_participant
     if not callable(getattr(participant, "list_sessions", None)):
@@ -3286,7 +3286,10 @@ class UIToolsHandler(APIHandler):
         # the relay must track the live setting to stay in lockstep with the transport.
         # Shared predicate (see feature_flags.is_external_ui_tools_active) — both sides
         # must resolve the same claude_settings the same way or they can drift apart.
-        return is_external_ui_tools_active(ai_service_manager.nbi_config.claude_settings or {})
+        # Agy mode always reaches the tools through this relay.
+        return ai_service_manager.active_agent_mode == "agy" or is_external_ui_tools_active(
+            ai_service_manager.nbi_config.claude_settings or {}
+        )
 
     @tornado.web.authenticated
     async def get(self):
@@ -4077,7 +4080,7 @@ class WebsocketCopilotHandler(WebSocketMixin, websocket.WebSocketHandler, Jupyte
                 default_chat_participant = ai_service_manager.default_chat_participant
                 if isinstance(default_chat_participant, ClaudeCodeChatParticipant):
                     default_chat_participant.clear_chat_history()
-            elif ai_service_manager.is_acp_mode:
+            elif ai_service_manager.active_agent_mode in ("acp", "agy"):
                 default_chat_participant = ai_service_manager.default_chat_participant
                 clear = getattr(default_chat_participant, "clear_chat_history", None)
                 if callable(clear):
@@ -4091,8 +4094,6 @@ class WebsocketCopilotHandler(WebSocketMixin, websocket.WebSocketHandler, Jupyte
                         if error:
                             log.warning("ACP new session failed: %s", error)
                     threading.Thread(target=_clear_acp_session, daemon=True).start()
-            elif ai_service_manager.active_agent_mode == "agy":
-                ai_service_manager.default_chat_participant.clear_chat_history()
             self.chat_history.clear()
         elif messageType == RequestDataType.RunUICommandResponse:
             handlers = self._messageCallbackHandlers.get(messageId)
@@ -4810,6 +4811,8 @@ class NotebookIntelligence(ExtensionApp):
             "feature_policies": feature_policies,
             "string_overrides": string_overrides,
             "mcp_stdio_command_allowlist": mcp_command_allowlist,
+            "server_url": self.serverapp.connection_url,
+            "server_token": self.serverapp.identity_provider.token,
         })
         # Apply env-var perf policy/locks immediately at boot, mirroring the
         # comment above about acp_mode: don't wait for the first config POST

@@ -47,7 +47,7 @@ from notebook_intelligence.checks import (
     scrub,
 )
 from notebook_intelligence.i18n import TranslationBundle, english
-from notebook_intelligence.util import resolve_claude_cli_path
+from notebook_intelligence.util import resolve_agy_cli_path, resolve_claude_cli_path
 
 SCHEMA_VERSION = 1
 
@@ -138,6 +138,8 @@ def _mode_rows(ai_service_manager: Any, trans: TranslationBundle) -> tuple[list,
         detail = trans.__("Chat is served by Claude mode.")
     elif mode == "acp":
         detail = trans.__("Chat is served by ACP agent mode.")
+    elif mode == "agy":
+        detail = trans.__("Chat is served by Agy mode.")
     else:
         detail = trans.__("Chat is served by the configured chat model provider.")
 
@@ -551,6 +553,29 @@ def _claude_rows(
             )
         )
     return rows
+
+
+# ---------------------------------------------------------------------------
+# Agy mode
+# ---------------------------------------------------------------------------
+
+
+def _agy_rows(trans: TranslationBundle) -> list:
+    cli_path = resolve_agy_cli_path()
+    if cli_path:
+        return [_row("agy.cli", "agy", LEVEL_OK, trans._p("readiness check", "Agy CLI"), cli_path)]
+    return [
+        _row(
+            "agy.cli",
+            "agy",
+            LEVEL_BLOCKED,
+            trans._p("readiness check", "Agy CLI"),
+            trans.__("The agy CLI was not found."),
+            trans.__(
+                "Install the agy CLI and make sure it is on the PATH of the process running JupyterLab, or set NBI_AGY_CLI_PATH to its absolute path and restart."
+            ),
+        )
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -992,13 +1017,15 @@ def run_readiness(
                 rows += _claude_rows(nbi_config, pool, trans)
             elif mode == "acp":
                 rows += _acp_rows(nbi_config, trans)
+            elif mode == "agy":
+                rows += _agy_rows(trans)
             else:
                 rows += _provider_rows(nbi_config, ai_service_manager, pool, trans)
         except Exception as e:
             rows.append(
                 _row(
                     f"{mode}.unavailable",
-                    mode if mode in ("claude", "acp") else "provider",
+                    mode if mode in ("claude", "acp", "agy") else "provider",
                     LEVEL_BLOCKED,
                     trans._p("readiness check", "Configuration"),
                     trans.__(
@@ -1015,7 +1042,7 @@ def run_readiness(
             # The live probe calls whatever the native provider path would
             # call. In an agent mode the CLI owns the model call, so there is
             # nothing here NBI can exercise on the user's behalf.
-            if mode in ("claude", "acp"):
+            if mode in ("claude", "acp", "agy"):
                 rows.append(
                     _row(
                         "live.completion",
