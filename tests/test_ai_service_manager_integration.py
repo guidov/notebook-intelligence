@@ -400,6 +400,7 @@ class TestActiveAgentMode:
         mock_config = Mock()
         mock_config.claude_settings = {"enabled": claude_enabled}
         mock_config.acp_settings = {"enabled": acp_enabled}
+        mock_config.agy_settings = {"enabled": False}
         manager._nbi_config = mock_config
         return manager
 

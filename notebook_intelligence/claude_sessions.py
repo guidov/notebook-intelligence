@@ -32,10 +32,13 @@ import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from notebook_intelligence import i18n
 from notebook_intelligence.util import get_claude_config_dir
+
+if TYPE_CHECKING:
+    from notebook_intelligence.api import ChatRequest
 
 log = logging.getLogger(__name__)
 
@@ -457,3 +460,36 @@ def list_all_sessions(
 
     sessions.sort(key=lambda s: s.modified_at, reverse=True)
     return sessions
+
+
+def assemble_agent_query(request: "ChatRequest") -> str:
+    """Join this turn's user-role lines into the prompt sent to an agent subprocess.
+
+    The websocket handler appends the turn's context lines (attachment
+    @-mentions, current-file pointer, output context) to the chat history
+    before the prompt, exactly like Claude mode. Sending only
+    ``request.prompt`` would silently drop whatever the user just
+    attached. Slash commands mirror Claude mode's join (#388):
+
+    - control-only commands (``/clear``, ``/compact``, ...) drop the
+      context; it is meaningless to them and could break their parsing;
+    - every other command is moved to the front so the agent still
+      recognizes it, with the context lines preserved after it (a custom
+      command receives them as part of its arguments).
+    """
+    query_lines = []
+    for msg in request.chat_history:
+        if msg.get("role") == "user":
+            content = msg.get("content", "")
+            if isinstance(content, str) and content:
+                query_lines.append(content)
+    if not query_lines:
+        return request.prompt
+    if query_lines[-1].startswith("/"):
+        command_line = query_lines[-1]
+        command_token = command_line.split(None, 1)[0].lower()
+        if command_token in CONTROL_SLASH_COMMANDS or len(query_lines) == 1:
+            query_lines = [command_line]
+        else:
+            query_lines = [command_line, *query_lines[:-1]]
+    return "\n".join(line.strip() for line in query_lines)

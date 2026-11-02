@@ -521,6 +521,7 @@ def test_manager_uses_dedicated_safe_acp_client_for_chatbook(monkeypatch):
     manager._nbi_config = SimpleNamespace(
         claude_settings={'enabled': False},
         acp_settings={'enabled': True},
+        agy_settings={'enabled': False},
     )
     response = object()
 

@@ -15,6 +15,7 @@ from notebook_intelligence.api import ButtonData, ChatModel, ChatbookContextProv
 from notebook_intelligence.base_chat_participant import BaseChatParticipant
 from notebook_intelligence.config import NBIConfig
 from notebook_intelligence.github_copilot_chat_participant import GithubCopilotChatParticipant
+from notebook_intelligence.agy import AgyChatParticipant
 from notebook_intelligence.claude import CLAUDE_CODE_CHAT_PARTICIPANT_ID, ClaudeCodeChatParticipant, ClaudeCodeInlineCompletionModel, fetch_claude_models, get_claude_models, reset_inline_completion_credential_warning, warn_inline_completion_model_unavailable_once, warn_no_inline_completion_credential_once
 from notebook_intelligence.llm_providers.github_copilot_llm_provider import GitHubCopilotLLMProvider
 from notebook_intelligence.llm_providers.litellm_compatible_llm_provider import LiteLLMCompatibleLLMProvider
@@ -167,6 +168,7 @@ class AIServiceManager(Host):
         self._claude_code_chat_participant.websocket_connector = _websocket_connector
         if self._acp_chat_participant is not None:
             self._acp_chat_participant.websocket_connector = _websocket_connector
+        self._agy_chat_participant.websocket_connector = _websocket_connector
 
     def initialize(self):
         self.chat_participants = {}
@@ -174,6 +176,7 @@ class AIServiceManager(Host):
         # Created lazily the first time ACP mode is active so the ACP SDK
         # import stays off the startup path (#378).
         self._acp_chat_participant = None
+        self._agy_chat_participant = AgyChatParticipant(self)
         self._chatbook_acp_client = None
         self.register_llm_provider(GitHubCopilotLLMProvider())
         self.register_llm_provider(self._openai_compatible_llm_provider)
@@ -301,6 +304,13 @@ class AIServiceManager(Host):
             self._default_chat_participant = self._ensure_acp_participant()
         elif self._acp_chat_participant is not None:
             self.unregister_chat_participant(self._acp_chat_participant)
+
+        if self.is_agy_mode:
+            if self._agy_chat_participant.id not in self.chat_participants:
+                self.register_chat_participant(self._agy_chat_participant)
+            self._default_chat_participant = self._agy_chat_participant
+        else:
+            self.unregister_chat_participant(self._agy_chat_participant)
 
         self.chat_participants[DEFAULT_CHAT_PARTICIPANT_ID] = self._default_chat_participant
 
@@ -477,13 +487,15 @@ class AIServiceManager(Host):
     # (ConfigHandler) -- so at most one entry is normally enabled. The
     # priority order is a safety net for a hand-edited config that enables
     # both: Claude wins, preserving the historical behavior.
-    AGENT_MODE_PRIORITY = ("claude", "acp")
+    AGENT_MODE_PRIORITY = ("claude", "acp", "agy")
 
     def _agent_mode_enabled(self, mode: str) -> bool:
         if mode == "claude":
             return bool(self.nbi_config.claude_settings.get("enabled", False))
         if mode == "acp":
             return bool(self.nbi_config.acp_settings.get("enabled", False))
+        if mode == "agy":
+            return bool(self.nbi_config.agy_settings.get("enabled", False))
         return False
 
     @property
@@ -507,6 +519,15 @@ class AIServiceManager(Host):
     @property
     def is_acp_mode(self) -> bool:
         return self.active_agent_mode == "acp"
+
+    @property
+    def is_agy_mode(self) -> bool:
+        return self.active_agent_mode == "agy"
+
+    def restart_agy_client(self):
+        """Drop the running agy subprocess so the next turn relaunches it with
+        the current agy_settings."""
+        self._agy_chat_participant.restart_client()
 
     @property
     def perf_backend_label(self) -> str:

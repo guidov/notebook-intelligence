@@ -4536,3 +4536,12 @@ svg.access-token-warning {
   opacity: 0.4;
   margin-inline-end: 4px;
 }
+
+.agy-mode-badge {
+  font-size: var(--jp-ui-font-size0);
+  font-weight: 600;
+  padding: 0 6px;
+  border: 1px solid var(--jp-border-color1);
+  border-radius: 8px;
+  color: var(--jp-ui-font-color1);
+}

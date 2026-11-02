@@ -99,7 +99,7 @@ import notebook_intelligence.github_copilot as github_copilot
 from notebook_intelligence.built_in_toolsets import built_in_toolsets, toolset_description
 from notebook_intelligence.base_chat_participant import BaseChatParticipant
 from notebook_intelligence.llm_providers.property_labels import translate_model_properties
-from notebook_intelligence.util import ThreadSafeWebSocketConnector, get_claude_config_dir, get_jupyter_root_dir, set_jupyter_root_dir, is_builtin_tool_enabled_in_env, is_provider_enabled_in_env, filter_models_by_enabled_providers, VALID_CODING_AGENT_LAUNCHERS, compute_effective_disabled_launchers, validate_coding_agent_launcher_ids, resolve_claude_cli_path, resolve_opencode_cli_path, resolve_pi_cli_path, resolve_copilot_cli_path, resolve_codex_cli_path, safe_anchor_uri, has_dangerous_text_codepoints, split_csv
+from notebook_intelligence.util import ThreadSafeWebSocketConnector, get_claude_config_dir, get_jupyter_root_dir, set_jupyter_root_dir, is_builtin_tool_enabled_in_env, is_provider_enabled_in_env, filter_models_by_enabled_providers, VALID_CODING_AGENT_LAUNCHERS, compute_effective_disabled_launchers, validate_coding_agent_launcher_ids, resolve_claude_cli_path, resolve_agy_cli_path, resolve_opencode_cli_path, resolve_pi_cli_path, resolve_copilot_cli_path, resolve_codex_cli_path, safe_anchor_uri, has_dangerous_text_codepoints, split_csv
 from notebook_intelligence.context_factory import RuleContextFactory
 from notebook_intelligence.skillset import SKILL_NAME_REGEX
 from notebook_intelligence.chatbook_generate import (
@@ -739,6 +739,14 @@ def _build_setting_locks_response(string_overrides: dict) -> dict:
     return locks
 
 
+AGENT_SETTINGS_KEYS = {"claude": "claude_settings", "acp": "acp_settings", "agy": "agy_settings"}
+
+
+def _agent_settings_enabled(mode: str) -> bool:
+    """Whether the stored config enables ``mode``, ignoring policy overrides."""
+    return bool((ai_service_manager.nbi_config.get(AGENT_SETTINGS_KEYS[mode]) or {}).get("enabled", False))
+
+
 def _scrub_credentials_for_wire(
     settings: dict, string_overrides: dict, api_key_lock: str = "claude_api_key"
 ) -> dict:
@@ -892,6 +900,7 @@ class GetCapabilitiesHandler(APIHandler):
                 ai_service_manager
             ),
             "inline_completion_model": nbi_config.inline_completion_model,
+            "model_config_profiles": nbi_config.model_config_profiles,
             "embedding_model": nbi_config.embedding_model,
             "chat_participants": [],
             "store_github_access_token": nbi_config.store_github_access_token,
@@ -905,6 +914,8 @@ class GetCapabilitiesHandler(APIHandler):
             "claude_settings": _scrub_credentials_for_wire(
                 nbi_config.claude_settings, self.string_overrides
             ),
+            "agy_settings": nbi_config.agy_settings,
+            "agy_cli_available": resolve_agy_cli_path() is not None,
             "acp_settings": _scrub_credentials_for_wire(
                 nbi_config.acp_settings, self.string_overrides, "acp_api_key"
             ),
@@ -1189,11 +1200,13 @@ class ConfigHandler(APIHandler):
             "default_chat_mode",
             "chat_model",
             "inline_completion_model",
+            "model_config_profiles",
             "store_github_access_token",
             "inline_completion_debouncer_delay",
             "mcp_server_settings",
             "claude_settings",
             "acp_settings",
+            "agy_settings",
             "perf_diagnostics",
             "enable_explain_error",
             "enable_output_followup",
@@ -1231,14 +1244,14 @@ class ConfigHandler(APIHandler):
         has_model_change = False
         has_claude_settings_change = False
         has_acp_settings_change = False
+        has_agy_settings_change = False
         # Captured before the reload and the loop, so the exclusivity check and
         # the change checks below compare against the state this server is
         # running with, not whatever config.json holds now.
-        prior_claude_enabled = bool(
-            (ai_service_manager.nbi_config.get("claude_settings") or {}).get("enabled", False)
-        )
         prior_acp_settings = ai_service_manager.nbi_config.get("acp_settings") or {}
-        prior_acp_enabled = bool(prior_acp_settings.get("enabled", False))
+        prior_agent_enabled = {
+            mode: _agent_settings_enabled(mode) for mode in AIServiceManager.AGENT_MODE_PRIORITY
+        }
         # Re-read config.json before applying the POST, as the GET handlers do.
         # The whole config is saved below, so without a reload a hand edit made
         # while the server runs is overwritten by the next settings POST.
@@ -1304,6 +1317,8 @@ class ConfigHandler(APIHandler):
                 # which re-injects env overrides such as OPENAI_API_KEY and would
                 # never match the scrubbed value we persist).
                 has_acp_settings_change = value != prior_acp_settings
+            elif key == "agy_settings":
+                has_agy_settings_change = value != (ai_service_manager.nbi_config.get("agy_settings") or {})
             elif key == "perf_diagnostics":
                 value = apply_perf_policies(value, self.feature_policies)
                 value = apply_string_overrides(
@@ -1353,41 +1368,42 @@ class ConfigHandler(APIHandler):
                     # needed to disconnect
                     default_chat_participant.update_client_debounced()
 
-        # Claude mode and ACP mode are mutually exclusive: turning one on
-        # turns the other off, most-recent selection wins. Enforced here at
-        # the settings boundary so every client sees the same resolution
-        # (the frontend toggles merely reflect it after a config refresh).
-        claude_enabled = bool(
-            (ai_service_manager.nbi_config.get("claude_settings") or {}).get("enabled", False)
-        )
-        acp_enabled = bool(
-            (ai_service_manager.nbi_config.get("acp_settings") or {}).get("enabled", False)
-        )
-        if claude_enabled and acp_enabled:
-            # ACP wins only when this POST newly enabled it and did not also
-            # newly enable Claude; every tie (both newly on, or a hand-edited
-            # config with both on) goes to Claude, matching AGENT_MODE_PRIORITY.
-            acp_newly_enabled = acp_enabled and not prior_acp_enabled
-            claude_newly_enabled = claude_enabled and not prior_claude_enabled
-            if acp_newly_enabled and not claude_newly_enabled:
-                claude_settings = dict(ai_service_manager.nbi_config.get("claude_settings") or {})
-                claude_settings["enabled"] = False
-                ai_service_manager.nbi_config.set("claude_settings", claude_settings)
-                has_claude_settings_change = True
-                # Disconnect the live Claude client now: after
-                # update_models_from_config below, the default participant is
-                # the ACP one, so the isinstance-gated disconnect at the end
-                # of this handler would silently skip and leave the Claude
-                # SDK subprocess running alongside the ACP agent.
-                default_chat_participant = ai_service_manager.default_chat_participant
-                if isinstance(default_chat_participant, ClaudeCodeChatParticipant):
-                    default_chat_participant.update_client_debounced()
-            else:
-                acp_settings = dict(ai_service_manager.nbi_config.get("acp_settings") or {})
-                acp_settings["enabled"] = False
-                ai_service_manager.nbi_config.set("acp_settings", acp_settings)
-                has_acp_settings_change = True
-        elif prior_claude_enabled and not claude_enabled:
+        # Agent modes are mutually exclusive: turning one on turns the others
+        # off, most-recent selection wins. Enforced here at the settings
+        # boundary so every client sees the same resolution (the frontend
+        # toggles merely reflect it after a config refresh).
+        claude_enabled = _agent_settings_enabled("claude")
+        enabled_modes = [
+            mode for mode in AIServiceManager.AGENT_MODE_PRIORITY if _agent_settings_enabled(mode)
+        ]
+        if len(enabled_modes) > 1:
+            # A mode this POST newly enabled wins; every tie (several newly on,
+            # or a hand-edited config with several on) goes to the earliest in
+            # AGENT_MODE_PRIORITY, which keeps Claude first.
+            newly_enabled = [mode for mode in enabled_modes if not prior_agent_enabled[mode]]
+            winner = (newly_enabled or enabled_modes)[0]
+            for mode in enabled_modes:
+                if mode == winner:
+                    continue
+                key = AGENT_SETTINGS_KEYS[mode]
+                loser_settings = dict(ai_service_manager.nbi_config.get(key) or {})
+                loser_settings["enabled"] = False
+                ai_service_manager.nbi_config.set(key, loser_settings)
+                if mode == "claude":
+                    has_claude_settings_change = True
+                    # Disconnect the live Claude client now: after
+                    # update_models_from_config below, the default participant
+                    # is another mode's, so the isinstance-gated disconnect at
+                    # the end of this handler would silently skip and leave
+                    # the Claude SDK subprocess running.
+                    default_chat_participant = ai_service_manager.default_chat_participant
+                    if isinstance(default_chat_participant, ClaudeCodeChatParticipant):
+                        default_chat_participant.update_client_debounced()
+                elif mode == "acp":
+                    has_acp_settings_change = True
+                else:
+                    has_agy_settings_change = True
+        elif prior_agent_enabled["claude"] and not claude_enabled:
             # Claude was on and is off now. When the POST turned it off, the
             # loop already queued this update and the call coalesces. When the
             # reload picked up a disable written to config.json, nothing else
@@ -1407,6 +1423,7 @@ class ConfigHandler(APIHandler):
             has_model_change
             or has_claude_settings_change
             or has_acp_settings_change
+            or has_agy_settings_change
         ):
             ai_service_manager.update_models_from_config()
         if has_claude_settings_change:
@@ -1418,6 +1435,8 @@ class ConfigHandler(APIHandler):
             # The agent reads its key/model from acp_settings at launch, so the
             # running ACP subprocess must restart to pick up the new values.
             ai_service_manager.restart_acp_client()
+        if has_agy_settings_change:
+            ai_service_manager.restart_agy_client()
 
         self.finish(json.dumps({}))
 
@@ -3675,7 +3694,7 @@ class WebsocketCopilotHandler(WebSocketMixin, websocket.WebSocketHandler, Jupyte
             # ACP agents hold the conversation in their own session, exactly
             # like the Claude SDK client, so they share Claude's context
             # framing and per-turn history slicing below.
-            is_agent_session_mode = is_claude_code_mode or ai_service_manager.is_acp_mode
+            is_agent_session_mode = is_claude_code_mode or ai_service_manager.is_acp_mode or ai_service_manager.active_agent_mode == "agy"
 
             turn = perf.begin_turn(
                 messageId,
@@ -4068,6 +4087,8 @@ class WebsocketCopilotHandler(WebSocketMixin, websocket.WebSocketHandler, Jupyte
                         if error:
                             log.warning("ACP new session failed: %s", error)
                     threading.Thread(target=_clear_acp_session, daemon=True).start()
+            elif ai_service_manager.active_agent_mode == "agy":
+                ai_service_manager.default_chat_participant.clear_chat_history()
             self.chat_history.clear()
         elif messageType == RequestDataType.RunUICommandResponse:
             handlers = self._messageCallbackHandlers.get(messageId)

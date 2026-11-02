@@ -132,6 +132,11 @@ def resolve_claude_cli_path() -> Optional[str]:
     return _resolve_cli_path("claude", "NBI_CLAUDE_CLI_PATH")
 
 
+def resolve_agy_cli_path() -> Optional[str]:
+    """Antigravity CLI. NBI_AGY_CLI_PATH overrides; else `agy` on PATH."""
+    return _resolve_cli_path("agy", "NBI_AGY_CLI_PATH")
+
+
 def resolve_opencode_cli_path() -> Optional[str]:
     """opencode CLI. NBI_OPENCODE_CLI_PATH overrides; else `opencode` on PATH."""
     return _resolve_cli_path("opencode", "NBI_OPENCODE_CLI_PATH")

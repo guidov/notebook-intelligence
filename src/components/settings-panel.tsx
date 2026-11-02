@@ -10,6 +10,7 @@ import copySvgstr from '../../style/icons/copy.svg';
 import claudeSvgStr from '../../style/icons/claude.svg';
 import openaiSvgStr from '../../style/icons/openai.svg';
 import {
+  AgyMode,
   ClaudeModelType,
   ClaudeToolType,
   ICellOutputFeatureFlag,
@@ -32,6 +33,7 @@ import {
 } from './mcp-util';
 import { SettingsPanelComponentSkills } from './skills-panel';
 import { SettingsPanelComponentClaudeMCP } from './claude-mcp-panel';
+import { SettingsPanelComponentModels } from './models-panel';
 import { SettingsPanelComponentPlugins } from './plugins-panel';
 import { SettingsPanelComponentPerf } from './perf-panel';
 import { writeTextToClipboard } from '../utils';
@@ -301,6 +303,12 @@ export const SETTINGS_TABS: TabSpec[] = [
     )
   },
   {
+    id: 'models',
+    label: trans => trans._p('settings tab', 'Models'),
+    visible: () => true,
+    render: () => <SettingsPanelComponentModels />
+  },
+  {
     id: 'chatbook',
     label: trans => trans._p('settings tab', 'Chatbook'),
     visible: ctx => ctx.chatbookEnabled,
@@ -338,6 +346,12 @@ export const SETTINGS_TABS: TabSpec[] = [
       ctx.featurePolicies.acp_mode.enabled ||
       !ctx.featurePolicies.acp_mode.locked,
     render: () => <SettingsPanelComponentAcp />
+  },
+  {
+    id: 'agy',
+    label: () => 'Agy',
+    visible: () => true,
+    render: () => <SettingsPanelComponentAgy />
   },
   {
     id: 'mcp-servers',
@@ -2278,6 +2292,132 @@ function SettingsPanelComponentClaude(props: any) {
                     onChange={event => setBaseUrl(event.target.value)}
                   />
                 </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const AGY_MODES: {
+  id: AgyMode;
+  label: (trans: TranslationBundle) => string;
+}[] = [
+  { id: 'plan', label: trans => trans.__('Plan (read-only)') },
+  { id: 'accept-edits', label: trans => trans.__('Accept edits') },
+  { id: 'auto', label: trans => trans.__('Auto') }
+];
+
+function SettingsPanelComponentAgy() {
+  const trans = useTrans();
+  const saved = NBIAPI.config.agySettings;
+  const [enabled, setEnabled] = useState(saved.enabled === true);
+  const [model, setModel] = useState(saved.model ?? '');
+  const [mode, setMode] = useState<AgyMode>(saved.mode ?? 'plan');
+  const [sandbox, setSandbox] = useState(saved.sandbox ?? true);
+  const [continueConversation, setContinueConversation] = useState(
+    saved.continue_conversation === true
+  );
+
+  useEffect(() => {
+    NBIAPI.setConfig({
+      agy_settings: {
+        enabled,
+        model,
+        mode,
+        sandbox,
+        continue_conversation: continueConversation
+      }
+    });
+  }, [enabled, model, mode, sandbox, continueConversation]);
+
+  return (
+    <div className="config-dialog agy-mode-config-dialog">
+      <div className="config-dialog-body">
+        <div className="model-config-section">
+          <div className="model-config-section-header">
+            {trans.__('Enable Agy mode')}
+          </div>
+          <div className="model-config-section-body">
+            <div className="model-config-section-row">
+              <span>
+                {trans.__(
+                  'Routes chat through the Antigravity CLI (agy), which must be installed and signed in. Agy mode, Claude mode and ACP mode are mutually exclusive: enabling one turns the others off.'
+                )}
+              </span>
+            </div>
+            {!NBIAPI.config.isAgyCliAvailable && (
+              <div className="model-config-section-row">
+                <span className="config-warning">
+                  {trans.__(
+                    'The agy CLI was not found on the PATH of the JupyterLab server. Install it, or set NBI_AGY_CLI_PATH and restart.'
+                  )}
+                </span>
+              </div>
+            )}
+            <div className="model-config-section-row">
+              <div className="model-config-section-column">
+                <CheckBoxItem
+                  header={true}
+                  label={trans.__('Enable Agy mode')}
+                  checked={enabled}
+                  onClick={() => setEnabled(!enabled)}
+                ></CheckBoxItem>
+              </div>
+            </div>
+            <div className="model-config-section-row">
+              <span id="agy-mode-warning" className="config-warning">
+                {trans.__(
+                  'Agy runs tools without asking for approval. Plan mode is read-only; Accept edits and Auto let it change files and run commands. The sandbox restricts what the agent can reach.'
+                )}
+              </span>
+            </div>
+            <div className="model-config-section-row">
+              <div className="model-config-section-column">
+                <label htmlFor="agy-mode-select">{trans.__('Mode')}</label>
+                <select
+                  id="agy-mode-select"
+                  className="jp-mod-styled"
+                  aria-describedby="agy-mode-warning"
+                  value={mode}
+                  onChange={event => setMode(event.target.value as AgyMode)}
+                >
+                  {AGY_MODES.map(option => (
+                    <option key={option.id} value={option.id}>
+                      {option.label(trans)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="model-config-section-column">
+                <label htmlFor="agy-model-input">{trans.__('Model')}</label>
+                <input
+                  id="agy-model-input"
+                  className="jp-mod-styled"
+                  value={model}
+                  placeholder={trans.__('Default')}
+                  onChange={event => setModel(event.target.value)}
+                />
+              </div>
+            </div>
+            <div className="model-config-section-row">
+              <div className="model-config-section-column">
+                <CheckBoxItem
+                  label={trans.__('Run in a sandbox')}
+                  checked={sandbox}
+                  onClick={() => setSandbox(!sandbox)}
+                ></CheckBoxItem>
+              </div>
+            </div>
+            <div className="model-config-section-row">
+              <div className="model-config-section-column">
+                <CheckBoxItem
+                  label={trans.__('Remember conversation history')}
+                  checked={continueConversation}
+                  onClick={() => setContinueConversation(!continueConversation)}
+                ></CheckBoxItem>
               </div>
             </div>
           </div>

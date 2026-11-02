@@ -66,7 +66,7 @@ from notebook_intelligence.acp_registry import (
 )
 from notebook_intelligence.acp_runtime import validate_acp_adapter_runtime
 from notebook_intelligence.base_chat_participant import BaseChatParticipant
-from notebook_intelligence.claude_sessions import CONTROL_SLASH_COMMANDS, NBI_CONTEXT_PREFIX
+from notebook_intelligence.claude_sessions import NBI_CONTEXT_PREFIX, assemble_agent_query
 from notebook_intelligence.util import BIDI_CONTROL_CODEPOINTS, ThreadSafeWebSocketConnector, get_jupyter_root_dir
 
 log = logging.getLogger(__name__)
@@ -1190,39 +1190,6 @@ class AcpAgentClient:
             self._client._tool_perf_spans.clear()
         log.info("ACP agent session resumed: %s", session_id)
 
-    @staticmethod
-    def assemble_query(request: ChatRequest) -> str:
-        """Join this turn's user-role lines into the prompt sent to the agent.
-
-        The websocket handler appends the turn's context lines (attachment
-        @-mentions, current-file pointer, output context) to the chat history
-        before the prompt, exactly like Claude mode. Sending only
-        ``request.prompt`` would silently drop whatever the user just
-        attached. Slash commands mirror Claude mode's join (#388):
-
-        - control-only commands (``/clear``, ``/compact``, ...) drop the
-          context; it is meaningless to them and could break their parsing;
-        - every other command is moved to the front so the agent still
-          recognizes it, with the context lines preserved after it (a custom
-          command receives them as part of its arguments).
-        """
-        query_lines = []
-        for msg in request.chat_history:
-            if msg.get("role") == "user":
-                content = msg.get("content", "")
-                if isinstance(content, str) and content:
-                    query_lines.append(content)
-        if not query_lines:
-            return request.prompt
-        if query_lines[-1].startswith("/"):
-            command_line = query_lines[-1]
-            command_token = command_line.split(None, 1)[0].lower()
-            if command_token in CONTROL_SLASH_COMMANDS or len(query_lines) == 1:
-                query_lines = [command_line]
-            else:
-                query_lines = [command_line, *query_lines[:-1]]
-        return "\n".join(line.strip() for line in query_lines)
-
     def query(self, request: ChatRequest, response: ChatResponse) -> Optional[str]:
         """Run one turn. Returns an error string on failure, else None.
 
@@ -1259,7 +1226,7 @@ class AcpAgentClient:
             self.current_permissions_enabled = True
             try:
                 fut = asyncio.run_coroutine_threadsafe(
-                    self._run_prompt(self.assemble_query(request)), loop
+                    self._run_prompt(assemble_agent_query(request)), loop
                 )
             except RuntimeError as e:
                 return f"{self.agent_spec.label} agent is not available: {e}"

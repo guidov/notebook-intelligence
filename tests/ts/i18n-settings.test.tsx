@@ -76,7 +76,7 @@ describe('settings components under a translated locale', () => {
   });
 
   it('translates every shipped tab label except product names', () => {
-    const productNames = new Set(['claude', 'acp', 'claude-mcp']);
+    const productNames = new Set(['claude', 'acp', 'agy', 'claude-mcp']);
     for (const tab of SETTINGS_TABS) {
       const label = tab.label(pseudoBundle);
       if (productNames.has(tab.id)) {

@@ -140,6 +140,11 @@ class NBIConfig:
         return self.get('inline_completion_debouncer_delay', 200)
 
     @property
+    def model_config_profiles(self):
+        value = self.get('model_config_profiles', {})
+        return value if isinstance(value, dict) else {}
+
+    @property
     def using_github_copilot_service(self) -> bool:
         return self.chat_model.get("provider") == 'github-copilot' or \
             self.inline_completion_model.get("provider") == 'github-copilot'
@@ -182,6 +187,10 @@ class NBIConfig:
             resolved, self._string_overrides, CLAUDE_SETTINGS_OVERRIDES
         )
         return clamp_inline_chat_model(resolved, self._string_overrides)
+
+    @property
+    def agy_settings(self) -> dict:
+        return self.get('agy_settings', {})
 
     @property
     def acp_settings(self):

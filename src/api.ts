@@ -323,6 +323,40 @@ export type ISettingLocks = Record<SettingLockName, { locked: boolean }>;
 // consumers (memoized command-palette label, useMemo deps).
 const EMPTY_TOUR_OVERRIDES: Readonly<Record<string, any>> = Object.freeze({});
 
+export interface IModelSelection {
+  provider: string;
+  model: string;
+  properties: { id: string; value: string }[];
+}
+
+// Claude-mode fields that decide which backend and model Claude Code talks to.
+// Pointing base_url at an Anthropic-compatible gateway (GLM, DeepSeek, ...) and
+// setting the matching key and model ids is what a "setup" means here.
+export interface IClaudeEndpoint {
+  base_url: string;
+  api_key: string;
+  chat_model: string;
+  inline_chat_model: string;
+  inline_completion_model: string;
+}
+
+export interface IModelProfile {
+  chat_model: IModelSelection;
+  inline_completion_model: IModelSelection;
+  inline_completion_debouncer_delay: number;
+  claude_settings: IClaudeEndpoint;
+}
+
+export type AgyMode = 'plan' | 'accept-edits' | 'auto';
+
+export interface IAgySettings {
+  enabled?: boolean;
+  model?: string;
+  mode?: AgyMode;
+  sandbox?: boolean;
+  continue_conversation?: boolean;
+}
+
 export class NBIConfig {
   get userHomeDir(): string {
     return this.capabilities.user_home_dir;
@@ -358,6 +392,11 @@ export class NBIConfig {
 
   get inlineCompletionModel(): any {
     return this.capabilities.inline_completion_model;
+  }
+
+  // Named model configurations saved from the settings panel, keyed by name.
+  get modelConfigProfiles(): Record<string, IModelProfile> {
+    return this.capabilities.model_config_profiles ?? {};
   }
 
   get usingGitHubCopilotModel(): boolean {
@@ -416,15 +455,32 @@ export class NBIConfig {
     return this.capabilities.acp_agents ?? [];
   }
 
-  // The single agent mode currently handling chat ('claude' | 'acp'), or
-  // null when the native provider path is in use. Claude mode and ACP mode
-  // are mutually exclusive.
+  // The single agent mode currently handling chat ('claude' | 'acp' | 'agy'),
+  // or null when the native provider path is in use. Agent modes are mutually
+  // exclusive.
   get activeAgentMode(): string | null {
     return this.capabilities.active_agent_mode ?? null;
   }
 
   get isInAcpMode(): boolean {
     return this.activeAgentMode === 'acp';
+  }
+
+  get isInAgyMode(): boolean {
+    return this.activeAgentMode === 'agy';
+  }
+
+  // Any mode that hands chat to an external agent subprocess.
+  get isInAgentMode(): boolean {
+    return this.activeAgentMode !== null;
+  }
+
+  get agySettings(): IAgySettings {
+    return this.capabilities.agy_settings ?? {};
+  }
+
+  get isAgyCliAvailable(): boolean {
+    return this.capabilities.agy_cli_available === true;
   }
 
   get spinnerVerbs(): { mode: string; verbs: string[] } | null {
@@ -872,8 +928,7 @@ export class NBIAPI {
 
   static getChatEnabled() {
     return (
-      this.config.isInClaudeCodeMode ||
-      this.config.isInAcpMode ||
+      this.config.isInAgentMode ||
       (this.config.chatModel.provider === GITHUB_COPILOT_PROVIDER_ID
         ? !this.getGHLoginRequired()
         : this.config.llmProviders.find(
@@ -975,13 +1030,13 @@ export class NBIAPI {
     });
   }
 
-  static async setConfig(config: any) {
-    requestAPI<any>('config', {
+  static async setConfig(config: any): Promise<void> {
+    return requestAPI<any>('config', {
       method: 'POST',
       body: JSON.stringify(config)
     })
-      .then(data => {
-        NBIAPI.fetchCapabilities();
+      .then(async () => {
+        await NBIAPI.fetchCapabilities();
       })
       .catch(reason => {
         console.error(`Failed to set NBI config.\n${reason}`);

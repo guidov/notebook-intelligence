@@ -268,6 +268,10 @@ msgstr ""
 msgid "**%1** server tools:"
 msgstr ""
 
+#: notebook_intelligence/agy.py
+msgid "**Agy error:** %1"
+msgstr ""
+
 #: notebook_intelligence/claude.py
 msgid "**Bash command blocked: hidden Unicode bidirectional controls detected (%1).**"
 msgstr ""
@@ -316,6 +320,10 @@ msgstr ""
 msgid "A project skill named \"%1\" already exists."
 msgstr ""
 
+#: src/components/models-panel.tsx
+msgid "A setup stores the General chat and auto-complete models and the Claude endpoint (base URL, API key and model ids). Applying one switches all of them at once."
+msgstr ""
+
 #: src/components/skills-panel.tsx
 msgid "A user skill named \"%1\" already exists."
 msgstr ""
@@ -354,6 +362,10 @@ msgstr ""
 
 #: src/chat-sidebar.tsx
 msgid "Accept"
+msgstr ""
+
+#: src/components/settings-panel.tsx
+msgid "Accept edits"
 msgstr ""
 
 #: src/components/skills-panel.tsx
@@ -448,6 +460,14 @@ msgstr ""
 msgid "Agent type"
 msgstr ""
 
+#: src/chat-sidebar.tsx
+msgid "Agy mode"
+msgstr ""
+
+#: src/components/settings-panel.tsx
+msgid "Agy runs tools without asking for approval. Plan mode is read-only; Accept edits and Auto let it change files and run commands. The sandbox restricts what the agent can reach."
+msgstr ""
+
 #: src/components/skills-panel.tsx
 msgid "Allowed tools"
 msgstr ""
@@ -462,6 +482,14 @@ msgstr ""
 
 #: src/components/settings-panel.tsx
 msgid "Always confirm"
+msgstr ""
+
+#: src/components/models-panel.tsx
+msgid "Applied \"%1\"."
+msgstr ""
+
+#: src/components/models-panel.tsx
+msgid "Apply"
 msgstr ""
 
 #: notebook_intelligence/claude.py
@@ -510,6 +538,10 @@ msgstr ""
 
 #: src/components/perf-panel.tsx
 msgid "Attribute detail"
+msgstr ""
+
+#: src/components/settings-panel.tsx
+msgid "Auto"
 msgstr ""
 
 #: src/components/voice-controls.tsx
@@ -806,6 +838,10 @@ msgstr ""
 msgid "Claude wants to enter plan mode to explore and design an implementation approach. In plan mode, Claude will explore the codebase thoroughly, identify existing patterns, design an implementation strategy, and present a plan for your approval. No code changes will be made until you approve the plan."
 msgstr ""
 
+#: src/components/models-panel.tsx
+msgid "Claude: %1 on %2"
+msgstr ""
+
 #: src/chat-sidebar.tsx
 msgid "Clear the assistant's memory"
 msgstr ""
@@ -1027,6 +1063,10 @@ msgid "Credential present from %1."
 msgstr ""
 
 #: src/components/settings-panel.tsx
+msgid "Default"
+msgstr ""
+
+#: src/components/settings-panel.tsx
 msgid "Default (recommended)"
 msgstr ""
 
@@ -1034,7 +1074,7 @@ msgstr ""
 msgid "Default chat mode"
 msgstr ""
 
-#: src/components/skills-panel.tsx
+#: src/components/models-panel.tsx src/components/skills-panel.tsx
 msgid "Delete"
 msgstr ""
 
@@ -1052,6 +1092,10 @@ msgstr ""
 
 #: src/components/skills-panel.tsx
 msgid "Deleted \"%1\""
+msgstr ""
+
+#: src/components/models-panel.tsx
+msgid "Deleted \"%1\"."
 msgstr ""
 
 #: notebook_intelligence/acp_agent.py
@@ -1180,6 +1224,10 @@ msgstr ""
 
 #: src/components/settings-panel.tsx
 msgid "Enable ACP mode"
+msgstr ""
+
+#: src/components/settings-panel.tsx
+msgid "Enable Agy mode"
 msgstr ""
 
 #: src/components/settings-panel.tsx
@@ -1754,6 +1802,10 @@ msgstr ""
 msgid "Measures this machine rather than a turn: filesystem latency and throughput for the config and %1 directories, interpreter and CLI cold-start cost, and host contention. It writes and deletes small temporary files in the directories it measures."
 msgstr ""
 
+#: src/components/settings-panel.tsx
+msgid "Mode"
+msgstr ""
+
 #: notebook_intelligence/llm_providers/property_labels.py src/components/settings-panel.tsx
 msgid "Model"
 msgstr ""
@@ -2130,6 +2182,10 @@ msgstr ""
 msgid "Pick a model from the dropdown in NBI Settings. A pinned NBI_CHAT_MODEL_ID that the endpoint no longer serves will fail on every turn."
 msgstr ""
 
+#: src/components/settings-panel.tsx
+msgid "Plan (read-only)"
+msgstr ""
+
 #: src/components/plugins-panel.tsx
 msgid "Plugin"
 msgstr ""
@@ -2436,6 +2492,10 @@ msgstr ""
 msgid "Right-click a cell output to attach it to the chat"
 msgstr ""
 
+#: src/components/settings-panel.tsx
+msgid "Routes chat through the Antigravity CLI (agy), which must be installed and signed in. Agy mode, Claude mode and ACP mode are mutually exclusive: enabling one turns the others off."
+msgstr ""
+
 #: src/components/perf-panel.tsx
 msgid "Rule and skill discovery took %1. That work is filesystem-bound on the server's home directory."
 msgstr ""
@@ -2450,6 +2510,10 @@ msgstr ""
 
 #: notebook_intelligence/readiness.py
 msgid "Run 'claude --version' in a terminal as the Jupyter user to see the underlying error."
+msgstr ""
+
+#: src/components/settings-panel.tsx
+msgid "Run in a sandbox"
 msgstr ""
 
 #: src/components/readiness-card.tsx
@@ -2480,8 +2544,20 @@ msgstr ""
 msgid "Running…"
 msgstr ""
 
-#: src/components/skills-panel.tsx
+#: src/components/models-panel.tsx src/components/skills-panel.tsx
 msgid "Save"
+msgstr ""
+
+#: src/components/models-panel.tsx
+msgid "Save current settings as"
+msgstr ""
+
+#: src/components/models-panel.tsx
+msgid "Saved \"%1\"."
+msgstr ""
+
+#: src/components/models-panel.tsx
+msgid "Saved model setups"
 msgstr ""
 
 #: src/components/skills-panel.tsx
@@ -2526,6 +2602,14 @@ msgstr ""
 
 #: src/components/settings-panel.tsx
 msgid "Settings sections"
+msgstr ""
+
+#: src/components/models-panel.tsx
+msgid "Setup"
+msgstr ""
+
+#: src/components/models-panel.tsx
+msgid "Setup name"
 msgstr ""
 
 #: notebook_intelligence/acp_agent.py
@@ -2812,6 +2896,10 @@ msgstr ""
 msgid "The SDK attributes %1 to the API against %2 active, so the time is on the far side of the network rather than in NBI."
 msgstr ""
 
+#: src/components/settings-panel.tsx
+msgid "The agy CLI was not found on the PATH of the JupyterLab server. Install it, or set NBI_AGY_CLI_PATH and restart."
+msgstr ""
+
 #: src/chat-sidebar.tsx
 msgid "The assistant no longer remembers the conversation above."
 msgstr ""
@@ -2912,7 +3000,7 @@ msgstr ""
 msgid "Thinking (%1 s)"
 msgstr ""
 
-#: notebook_intelligence/acp_agent.py notebook_intelligence/base_chat_participant.py notebook_intelligence/claude.py notebook_intelligence/mcp_manager.py
+#: notebook_intelligence/acp_agent.py notebook_intelligence/agy.py notebook_intelligence/base_chat_participant.py notebook_intelligence/claude.py notebook_intelligence/mcp_manager.py
 msgid "Thinking…"
 msgstr ""
 
@@ -2968,7 +3056,7 @@ msgstr ""
 msgid "This skill is managed by the organization manifest and is read-only. Changes will be overwritten on the next sync."
 msgstr ""
 
-#: notebook_intelligence/acp_agent.py
+#: notebook_intelligence/acp_agent.py notebook_intelligence/agy.py
 msgid "Tool call"
 msgstr ""
 
@@ -3937,6 +4025,21 @@ msgctxt "probe group"
 msgid "Subprocess startup"
 msgstr ""
 
+#: src/components/models-panel.tsx
+msgctxt "profile"
+msgid "None"
+msgstr ""
+
+#: src/components/models-panel.tsx
+msgctxt "profile"
+msgid "default endpoint"
+msgstr ""
+
+#: src/components/models-panel.tsx
+msgctxt "profile"
+msgid "default model"
+msgstr ""
+
 #: notebook_intelligence/extension.py
 msgctxt "question card button"
 msgid "Cancel"
@@ -4160,6 +4263,11 @@ msgstr ""
 #: src/components/settings-panel.tsx
 msgctxt "settings tab"
 msgid "MCP Servers"
+msgstr ""
+
+#: src/components/settings-panel.tsx
+msgctxt "settings tab"
+msgid "Models"
 msgstr ""
 
 #: src/components/settings-panel.tsx

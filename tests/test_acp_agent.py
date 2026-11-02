@@ -20,6 +20,7 @@ import pytest
 import acp
 from acp import schema
 
+from notebook_intelligence.claude_sessions import assemble_agent_query
 from notebook_intelligence.acp_agent import (
     _NbiAcpClient,
     _diffs_from_content,
@@ -1635,7 +1636,7 @@ class TestAssembleQuery:
 
     def _assemble(self, chat_history, prompt="the prompt"):
         from notebook_intelligence.acp_agent import AcpAgentClient
-        return AcpAgentClient.assemble_query(
+        return assemble_agent_query(
             SimpleNamespace(prompt=prompt, chat_history=chat_history)
         )
 

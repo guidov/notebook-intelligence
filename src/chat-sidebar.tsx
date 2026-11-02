@@ -4345,7 +4345,7 @@ function SidebarComponent(props: any) {
       {tourVisible && <TourOverlay onClose={() => setTourVisible(false)} />}
       <div className="sidebar-header">
         <div className="sidebar-title">Notebook Intelligence</div>
-        {NBIAPI.config.isInClaudeCodeMode || NBIAPI.config.isInAcpMode ? (
+        {NBIAPI.config.isInAgentMode ? (
           <button
             type="button"
             className="user-input-footer-button"
@@ -4377,7 +4377,7 @@ function SidebarComponent(props: any) {
             <MdPsychology aria-hidden="true" />
           </button>
         )}
-        {(NBIAPI.config.isInClaudeCodeMode || NBIAPI.config.isInAcpMode) && (
+        {NBIAPI.config.isInAgentMode && (
           <button
             type="button"
             className="user-input-footer-button"
@@ -4467,36 +4467,34 @@ function SidebarComponent(props: any) {
           </button>
         </div>
       )}
-      {!NBIAPI.config.isInClaudeCodeMode &&
-        !NBIAPI.config.isInAcpMode &&
-        ghLoginRequired && (
-          <div className="sidebar-login-info">
-            <div>
-              {trans.__(
-                'You are not logged in to GitHub Copilot. Please login now to activate chat.'
-              )}
-            </div>
-            <div className="sidebar-login-buttons">
-              <button
-                className="jp-Dialog-button jp-mod-accept jp-mod-styled"
-                onClick={handleLoginClick}
-              >
-                <div className="jp-Dialog-buttonLabel">
-                  {trans.__('Login to GitHub Copilot')}
-                </div>
-              </button>
-
-              <button
-                className="jp-Dialog-button jp-mod-reject jp-mod-styled"
-                onClick={handleConfigurationClick}
-              >
-                <div className="jp-Dialog-buttonLabel">
-                  {trans.__('Change provider')}
-                </div>
-              </button>
-            </div>
+      {!NBIAPI.config.isInAgentMode && ghLoginRequired && (
+        <div className="sidebar-login-info">
+          <div>
+            {trans.__(
+              'You are not logged in to GitHub Copilot. Please login now to activate chat.'
+            )}
           </div>
-        )}
+          <div className="sidebar-login-buttons">
+            <button
+              className="jp-Dialog-button jp-mod-accept jp-mod-styled"
+              onClick={handleLoginClick}
+            >
+              <div className="jp-Dialog-buttonLabel">
+                {trans.__('Login to GitHub Copilot')}
+              </div>
+            </button>
+
+            <button
+              className="jp-Dialog-button jp-mod-reject jp-mod-styled"
+              onClick={handleConfigurationClick}
+            >
+              <div className="jp-Dialog-buttonLabel">
+                {trans.__('Change provider')}
+              </div>
+            </button>
+          </div>
+        </div>
+      )}
 
       {chatEnabled &&
         (chatMessages.length === 0 ? (
@@ -4768,56 +4766,53 @@ function SidebarComponent(props: any) {
             />
             <div style={{ flexGrow: 1 }}></div>
             <div className="chat-mode-widgets-container">
-              {!NBIAPI.config.isInClaudeCodeMode &&
-                !NBIAPI.config.isInAcpMode && (
-                  <div data-tour-id={TOUR_ANCHOR.chatMode}>
-                    <select
-                      className="chat-mode-select"
-                      title={trans.__('Chat mode')}
-                      value={chatMode}
-                      onChange={event => {
-                        // Tools stay selected: Discuss ignores them, and going
-                        // back to Code has to pick up where the talk left off.
-                        setShowModeTools(false);
-                        setChatMode(event.target.value);
-                      }}
-                    >
-                      <option value="ask">
-                        {trans._p('chat mode', 'Discuss')}
-                      </option>
-                      <option value="agent">
-                        {trans._p('chat mode', 'Code')}
-                      </option>
-                    </select>
-                  </div>
-                )}
-              {chatMode !== 'ask' &&
-                !NBIAPI.config.isInClaudeCodeMode &&
-                !NBIAPI.config.isInAcpMode && (
-                  <button
-                    type="button"
-                    className={`user-input-footer-button tools-button ${unsafeToolSelected ? 'tools-button-warning' : selectedToolCount > 0 ? 'tools-button-active' : ''}`}
-                    onClick={() => handleChatToolsButtonClick()}
-                    title={
-                      unsafeToolSelected
-                        ? trans.__(
-                            'Tool selection can cause irreversible changes! Review each tool execution carefully.\n%1',
-                            toolSelectionTitle
-                          )
-                        : toolSelectionTitle
-                    }
-                    aria-label={
-                      unsafeToolSelected
-                        ? trans.__(
-                            'Configure tools (warning: irreversible tools selected)'
-                          )
-                        : trans.__('Configure tools')
-                    }
+              {!NBIAPI.config.isInAgentMode && (
+                <div data-tour-id={TOUR_ANCHOR.chatMode}>
+                  <select
+                    className="chat-mode-select"
+                    title={trans.__('Chat mode')}
+                    value={chatMode}
+                    onChange={event => {
+                      // Tools stay selected: Discuss ignores them, and going
+                      // back to Code has to pick up where the talk left off.
+                      setShowModeTools(false);
+                      setChatMode(event.target.value);
+                    }}
                   >
-                    <VscTools />
-                    {selectedToolCount > 0 && <>{selectedToolCount}</>}
-                  </button>
-                )}
+                    <option value="ask">
+                      {trans._p('chat mode', 'Discuss')}
+                    </option>
+                    <option value="agent">
+                      {trans._p('chat mode', 'Code')}
+                    </option>
+                  </select>
+                </div>
+              )}
+              {chatMode !== 'ask' && !NBIAPI.config.isInAgentMode && (
+                <button
+                  type="button"
+                  className={`user-input-footer-button tools-button ${unsafeToolSelected ? 'tools-button-warning' : selectedToolCount > 0 ? 'tools-button-active' : ''}`}
+                  onClick={() => handleChatToolsButtonClick()}
+                  title={
+                    unsafeToolSelected
+                      ? trans.__(
+                          'Tool selection can cause irreversible changes! Review each tool execution carefully.\n%1',
+                          toolSelectionTitle
+                        )
+                      : toolSelectionTitle
+                  }
+                  aria-label={
+                    unsafeToolSelected
+                      ? trans.__(
+                          'Configure tools (warning: irreversible tools selected)'
+                        )
+                      : trans.__('Configure tools')
+                  }
+                >
+                  <VscTools />
+                  {selectedToolCount > 0 && <>{selectedToolCount}</>}
+                </button>
+              )}
               {NBIAPI.config.isInClaudeCodeMode && (
                 <PermissionModeSelect
                   value={permissionMode}
@@ -4831,6 +4826,11 @@ function SidebarComponent(props: any) {
                   className="claude-icon"
                   dangerouslySetInnerHTML={{ __html: claudeSvgStr }}
                 ></span>
+              )}
+              {NBIAPI.config.isInAgyMode && (
+                <span title={trans.__('Agy mode')} className="agy-mode-badge">
+                  Agy
+                </span>
               )}
               {NBIAPI.config.isInAcpMode && (
                 <span
