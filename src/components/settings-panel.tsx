@@ -7,12 +7,12 @@ import { VscTriangleDown, VscTriangleRight, VscWarning } from '../icons';
 import * as path from 'path';
 
 import copySvgstr from '../../style/icons/copy.svg';
-import claudeSvgStr from '../../style/icons/claude.svg';
 import openaiSvgStr from '../../style/icons/openai.svg';
 import {
   ClaudeModelType,
   ClaudeToolType,
   ICellOutputFeatureFlag,
+  IAgyChoice,
   IClaudeModelInfo,
   NBIAPI
 } from '../api';
@@ -317,12 +317,6 @@ export const SETTINGS_TABS: TabSpec[] = [
     id: 'claude',
     // Product names are not translated.
     label: () => 'Claude',
-    icon: () => (
-      <span
-        className="claude-icon"
-        dangerouslySetInnerHTML={{ __html: claudeSvgStr }}
-      ></span>
-    ),
     visible: () => true,
     render: props => (
       <SettingsPanelComponentClaude
@@ -2089,6 +2083,14 @@ function SettingsPanelComponentClaudeModels() {
     }
   };
 
+  // The list is empty until something has asked for it, which no longer needs
+  // an API key: with a subscription login the Claude CLI answers.
+  useEffect(() => {
+    if (claudeModels.length === 0) {
+      void refreshClaudeModels();
+    }
+  }, []);
+
   // The server merges claude_settings onto the stored value, so this leaves
   // the Claude tab's own keys alone.
   useEffect(() => {
@@ -2373,22 +2375,91 @@ function SettingsPanelComponentModels(props: any) {
   );
 }
 
+// What agy offered the last time it was asked, kept for the page's lifetime so
+// reopening the tab does not start another agy process.
+let agyChoicesCache: IAgyChoice[] | null = null;
+
+export function _resetAgyChoicesCacheForTests(): void {
+  agyChoicesCache = null;
+}
+
+function AgyChoiceSelect(props: {
+  id: string;
+  label: string;
+  describedBy: string;
+  choice: IAgyChoice | undefined;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const trans = useTrans();
+  const offered = props.choice?.options ?? [];
+  return (
+    <div className="model-config-section-column">
+      <label htmlFor={props.id}>{props.label}</label>
+      <select
+        id={props.id}
+        className="jp-mod-styled"
+        aria-describedby={props.describedBy}
+        value={props.value}
+        onChange={event => props.onChange(event.target.value)}
+      >
+        <option value="">{trans.__('Default')}</option>
+        {/* A saved value agy does not list (typed by hand, or since removed)
+            stays visible instead of silently reading as Default. */}
+        {props.value !== '' &&
+          !offered.some(option => option.value === props.value) && (
+            <option value={props.value}>{props.value}</option>
+          )}
+        {offered.map(option => (
+          <option key={option.value} value={option.value}>
+            {option.name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 function SettingsPanelComponentAgy() {
   const trans = useTrans();
   const saved = NBIAPI.config.agySettings;
   const [enabled, setEnabled] = useState(saved.enabled === true);
   const [model, setModel] = useState(saved.model ?? '');
+  const [thoughtLevel, setThoughtLevel] = useState(saved.thought_level ?? '');
   const [sandbox, setSandbox] = useState(saved.sandbox ?? true);
+  const [choices, setChoices] = useState<IAgyChoice[]>(agyChoicesCache ?? []);
+  const [loadingChoices, setLoadingChoices] = useState(false);
+  const [choicesError, setChoicesError] = useState('');
+
+  const loadChoices = async () => {
+    setLoadingChoices(true);
+    try {
+      agyChoicesCache = await NBIAPI.getAgyChoices();
+      setChoices(agyChoicesCache);
+      setChoicesError('');
+    } catch (error) {
+      setChoicesError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setLoadingChoices(false);
+    }
+  };
+
+  useEffect(() => {
+    if (agyChoicesCache === null && NBIAPI.config.isAgyCliAvailable) {
+      void loadChoices();
+    }
+  }, []);
 
   useEffect(() => {
     NBIAPI.setConfig({
       agy_settings: {
         enabled,
         model,
+        thought_level: thoughtLevel,
         sandbox
       }
     });
-  }, [enabled, model, sandbox]);
+  }, [enabled, model, thoughtLevel, sandbox]);
 
   return (
     <div className="config-dialog agy-mode-config-dialog">
@@ -2432,17 +2503,39 @@ function SettingsPanelComponentAgy() {
               </span>
             </div>
             <div className="model-config-section-row">
+              <AgyChoiceSelect
+                id="agy-model-select"
+                label={trans.__('Model')}
+                describedBy="agy-mode-warning"
+                choice={choices.find(choice => choice.id === 'model')}
+                value={model}
+                onChange={setModel}
+              />
+              <AgyChoiceSelect
+                id="agy-thought-level-select"
+                label={trans.__('Thinking level')}
+                describedBy="agy-mode-warning"
+                choice={choices.find(choice => choice.id === 'thought_level')}
+                value={thoughtLevel}
+                onChange={setThoughtLevel}
+              />
               <div className="model-config-section-column">
-                <label htmlFor="agy-model-input">{trans.__('Model')}</label>
-                <input
-                  id="agy-model-input"
+                <div>&nbsp;</div>
+                <button
+                  type="button"
                   className="jp-mod-styled"
-                  aria-describedby="agy-mode-warning"
-                  value={model}
-                  placeholder={trans.__('Default')}
-                  onChange={event => setModel(event.target.value)}
-                />
+                  disabled={loadingChoices || !NBIAPI.config.isAgyCliAvailable}
+                  onClick={() => void loadChoices()}
+                >
+                  {loadingChoices
+                    ? trans.__('Loading...')
+                    : trans.__('Refresh')}
+                </button>
               </div>
+            </div>
+            <div className="model-config-section-row" role="status">
+              {choicesError &&
+                trans.__('Could not list the models: %1', choicesError)}
             </div>
             <div className="model-config-section-row">
               <div className="model-config-section-column">

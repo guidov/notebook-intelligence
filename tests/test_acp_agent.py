@@ -1351,7 +1351,7 @@ class TestAdapterLaunchCwd:
         class FakeConn:
             async def new_session(self, **kw):
                 calls.update(kw)
-                return SimpleNamespace(session_id="s-1")
+                return SimpleNamespace(session_id="s-1", config_options=None)
 
         client._conn = FakeConn()
         asyncio.run(client._new_session_coro())

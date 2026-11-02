@@ -2,8 +2,10 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
+from acp import schema
+
 from notebook_intelligence import agy as agy_module
-from notebook_intelligence.agy import AGY_AGENT_SPEC, AgyClient, agy_launch_args
+from notebook_intelligence.agy import AGY_AGENT_SPEC, AgyClient, agy_launch_args, describe_choices
 from notebook_intelligence.claude import get_current_response, get_ui_tools_secret
 
 
@@ -60,20 +62,90 @@ class TestSession:
         append = _client()._session_meta()["antigravity"]["systemPrompt"]["append"]
         assert "'nbi' MCP server" in append
 
-    def test_configured_model_is_applied_to_the_session(self):
-        client = _client({"model": " gemini-3.8-flash "})
+    def test_configured_model_and_thinking_level_are_applied_in_that_order(self):
+        client = _client({"model": " gemini-3.8-flash ", "thought_level": "high"})
         client._conn = Mock(set_config_option=AsyncMock())
         client._session_id = "s1"
-        asyncio.run(client._configure_session())
-        client._conn.set_config_option.assert_awaited_once_with(
-            config_id="model", session_id="s1", value="gemini-3.8-flash"
-        )
+        asyncio.run(client._configure_session([]))
+        assert [c.kwargs for c in client._conn.set_config_option.await_args_list] == [
+            {"config_id": "model", "session_id": "s1", "value": "gemini-3.8-flash"},
+            {"config_id": "thought_level", "session_id": "s1", "value": "high"},
+        ]
 
-    def test_blank_model_leaves_the_agents_default(self):
-        client = _client({"model": " "})
+    def test_blank_settings_leave_the_agents_defaults(self):
+        client = _client({"model": " ", "thought_level": ""})
         client._conn = Mock(set_config_option=AsyncMock())
-        asyncio.run(client._configure_session())
+        asyncio.run(client._configure_session([]))
         client._conn.set_config_option.assert_not_called()
+
+
+def _select(option_id, name, current, values):
+    return schema.SessionConfigOptionSelect(
+        type="select", id=option_id, name=name, current_value=current,
+        options=[schema.SessionConfigSelectOption(value=v, name=n) for v, n in values],
+    )
+
+
+MODEL = _select("model", "Model", "gemini-4-argon",
+                [("gemini-4-argon", "Gemini 4 Argon"), ("gemini-3.8-flash", "Gemini 3.8 Flash")])
+LEVEL = _select("thought_level", "Thinking Level", "medium",
+                [("low", "Low"), ("medium", "Medium"), ("high", "High")])
+
+
+class TestChoices:
+    def test_the_models_and_levels_the_session_offers_become_plain_data(self):
+        assert describe_choices([MODEL, LEVEL]) == [
+            {"id": "model", "name": "Model", "current": "gemini-4-argon", "options": [
+                {"value": "gemini-4-argon", "name": "Gemini 4 Argon"},
+                {"value": "gemini-3.8-flash", "name": "Gemini 3.8 Flash"},
+            ]},
+            {"id": "thought_level", "name": "Thinking Level", "current": "medium", "options": [
+                {"value": "low", "name": "Low"},
+                {"value": "medium", "name": "Medium"},
+                {"value": "high", "name": "High"},
+            ]},
+        ]
+
+    def test_options_that_are_not_models_or_levels_are_left_out(self):
+        other = _select("mode", "Mode", "a", [("a", "A")])
+        assert [c["id"] for c in describe_choices([other, MODEL])] == ["model"]
+
+    def test_grouped_options_are_listed_flat(self):
+        group = schema.SessionConfigSelectGroup(
+            group="g", name="Family",
+            options=[schema.SessionConfigSelectOption(value="x", name="X")],
+        )
+        option = schema.SessionConfigOptionSelect(
+            type="select", id="model", name="Model", current_value="x", options=[group])
+        assert describe_choices([option])[0]["options"] == [{"value": "x", "name": "X"}]
+
+    def test_a_session_that_only_asks_leaves_the_saved_settings_alone(self):
+        # A saved model agy rejects would otherwise stop the session that lists the valid ones.
+        client = AgyClient(
+            SimpleNamespace(websocket_connector=None, server_connection=("", ""),
+                            nbi_config=SimpleNamespace(agy_settings={"model": "typo"}, nbi_user_dir="/nbi")),
+            apply_settings=False,
+        )
+        client._conn = Mock(set_config_option=AsyncMock())
+        asyncio.run(client._configure_session([MODEL, LEVEL]))
+        client._conn.set_config_option.assert_not_called()
+        assert [c["id"] for c in client.choices] == ["model", "thought_level"]
+
+    def test_query_reports_the_choices_and_always_stops_agy(self):
+        client = _client()
+        client.choices = [{"id": "model"}]
+        client._ensure_started = Mock(return_value=True)
+        client.shutdown = Mock()
+        assert client.query_choices() == {"choices": [{"id": "model"}]}
+        client.shutdown.assert_called_once()
+
+    def test_query_reports_why_agy_could_not_be_asked(self):
+        client = _client()
+        client._start_error = "The agy CLI was not found."
+        client._ensure_started = Mock(return_value=False)
+        client.shutdown = Mock()
+        assert client.query_choices() == {"error": "The agy CLI was not found."}
+        client.shutdown.assert_called_once()
 
 
 def test_query_exposes_the_turn_to_the_jupyter_tools_only_while_it_runs(monkeypatch):

@@ -1010,6 +1010,10 @@ msgstr ""
 msgid "Could not generate a description: %1"
 msgstr ""
 
+#: src/components/settings-panel.tsx
+msgid "Could not list the models: %1"
+msgstr ""
+
 #: notebook_intelligence/extension.py
 msgid "Could not list workspace mentions"
 msgstr ""
@@ -3002,6 +3006,10 @@ msgstr ""
 
 #: src/chat-sidebar.tsx
 msgid "Thinking (%1 s)"
+msgstr ""
+
+#: src/components/settings-panel.tsx
+msgid "Thinking level"
 msgstr ""
 
 #: notebook_intelligence/acp_agent.py notebook_intelligence/base_chat_participant.py notebook_intelligence/claude.py notebook_intelligence/mcp_manager.py

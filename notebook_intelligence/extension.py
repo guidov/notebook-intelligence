@@ -1446,15 +1446,20 @@ class ConfigHandler(APIHandler):
 
 class UpdateProviderModelsHandler(APIHandler):
     @tornado.web.authenticated
-    def post(self):
+    async def post(self):
         data = json.loads(self.request.body)
         if data.get("provider") == "ollama":
             ai_service_manager.ollama_llm_provider.update_chat_model_list()
         elif data.get("provider") == "claude":
             claude_settings = ai_service_manager.nbi_config.claude_settings
-            fetch_claude_models(
-                api_key=claude_settings.get('api_key', None),
-                base_url=claude_settings.get('base_url', None)
+            # The fetch can start the Claude CLI, so keep the IO loop free.
+            await asyncio.get_event_loop().run_in_executor(
+                None,
+                functools.partial(
+                    fetch_claude_models,
+                    api_key=claude_settings.get('api_key', None),
+                    base_url=claude_settings.get('base_url', None),
+                ),
             )
         self.finish(json.dumps({}))
 
@@ -2632,6 +2637,24 @@ def _acp_participant_or_none():
     if not callable(getattr(participant, "list_sessions", None)):
         return None
     return participant
+
+
+class AgyModelsHandler(APIHandler):
+    """The models and thinking levels a fresh Agy session offers.
+
+    Read from a short-lived agy process, not the running chat client: asking
+    must work before Agy mode is on, and a saved model that agy rejects must not
+    stop it.
+    """
+
+    @tornado.web.authenticated
+    async def get(self):
+        from notebook_intelligence.agy import AgyClient
+
+        client = AgyClient(ai_service_manager, apply_settings=False)
+        # Starting agy takes a few seconds; keep the IO loop free while it does.
+        answer = await asyncio.get_event_loop().run_in_executor(None, client.query_choices)
+        self.finish(json.dumps(answer))
 
 
 class AcpSessionsListHandler(APIHandler):
@@ -4871,6 +4894,7 @@ class NotebookIntelligence(ExtensionApp):
         route_pattern_upload_file = url_path_join(base_url, "notebook-intelligence", "upload-file")
         route_pattern_claude_sessions = url_path_join(base_url, "notebook-intelligence", "claude-sessions")
         route_pattern_claude_sessions_resume = url_path_join(base_url, "notebook-intelligence", "claude-sessions", "resume")
+        route_pattern_agy_models = url_path_join(base_url, "notebook-intelligence", "agy-models")
         route_pattern_acp_sessions = url_path_join(base_url, "notebook-intelligence", "acp-sessions")
         route_pattern_acp_sessions_resume = url_path_join(base_url, "notebook-intelligence", "acp-sessions", "resume")
         route_pattern_claude_mcp = url_path_join(base_url, "notebook-intelligence", "claude-mcp")
@@ -5044,6 +5068,7 @@ class NotebookIntelligence(ExtensionApp):
             (route_pattern_upload_file, FileUploadHandler),
             (route_pattern_claude_sessions_resume, ClaudeSessionsResumeHandler),
             (route_pattern_claude_sessions, ClaudeSessionsListHandler),
+            (route_pattern_agy_models, AgyModelsHandler),
             (route_pattern_acp_sessions_resume, AcpSessionsResumeHandler),
             (route_pattern_acp_sessions, AcpSessionsListHandler),
             # Claude-MCP routes: detail before list so {scope}/{name} doesn't

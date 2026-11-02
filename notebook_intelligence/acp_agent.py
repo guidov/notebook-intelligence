@@ -921,7 +921,7 @@ class AcpAgentClient:
                 cwd=workdir, mcp_servers=self._mcp_servers(), **self._session_meta()
             )
             self._session_id = sess.session_id
-            await self._configure_session()
+            await self._configure_session(sess.config_options or [])
             log.info("ACP agent session ready: %s", self._session_id)
         except Exception as e:
             self._start_error = f"ACP agent session failed: {e}"
@@ -957,8 +957,11 @@ class AcpAgentClient:
         """Agent-specific ``_meta`` fields for session create and load."""
         return {}
 
-    async def _configure_session(self) -> None:
-        """Apply per-session settings once a session exists."""
+    async def _configure_session(self, config_options: list) -> None:
+        """Apply per-session settings once a session exists.
+
+        ``config_options`` is what the session offers to choose from.
+        """
 
     def _api_key(self, spec: AcpAgentSpec) -> str:
         return (self.acp_settings.get("api_key") or "").strip() \
@@ -1124,7 +1127,7 @@ class AcpAgentClient:
             cwd=get_jupyter_root_dir(), mcp_servers=self._mcp_servers(), **self._session_meta()
         )
         self._session_id = sess.session_id
-        await self._configure_session()
+        await self._configure_session(sess.config_options or [])
         if self._client is not None:
             self._client._tool_state.clear()
             self._client._tool_perf_spans.clear()
@@ -1193,12 +1196,12 @@ class AcpAgentClient:
         # notifications during load. current_response is None outside a turn,
         # so the replay is deliberately not re-rendered — the sidebar shows a
         # "resumed" notice instead, exactly like Claude-mode resume.
-        await self._conn.load_session(
+        loaded = await self._conn.load_session(
             cwd=get_jupyter_root_dir(), session_id=session_id,
             mcp_servers=self._mcp_servers(), **self._session_meta(),
         )
         self._session_id = session_id
-        await self._configure_session()
+        await self._configure_session(loaded.config_options or [])
         if self._client is not None:
             self._client._tool_state.clear()
             self._client._tool_perf_spans.clear()

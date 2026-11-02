@@ -1,6 +1,6 @@
 """Tests for Claude model fetching and caching in notebook_intelligence.claude."""
 
-from unittest.mock import ANY, Mock, patch, MagicMock
+from unittest.mock import AsyncMock, ANY, Mock, patch, MagicMock
 
 import pytest
 
@@ -165,9 +165,12 @@ class TestFetchClaudeModels:
 
     @patch("notebook_intelligence.claude._get_context_window", return_value=200000)
     @patch("anthropic.Anthropic")
-    def test_empty_api_key_passed_as_none(self, mock_anthropic_cls, mock_ctx_window):
+    def test_empty_api_key_passed_as_none(self, mock_anthropic_cls, mock_ctx_window, monkeypatch):
         from notebook_intelligence.claude import fetch_claude_models
 
+        # Blank settings reach the SDK as None, which then uses the key in the
+        # environment; without one the models would come from the CLI instead.
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "env-key")
         mock_page = Mock()
         mock_page.data = []
         mock_anthropic_cls.return_value.models.list.return_value = mock_page
@@ -829,3 +832,76 @@ class TestResolveDefaultModelRefreshAndOrdering:
         assert ordered == [
             "claude-sonnet-4-5-20250929", "claude-sonnet-4-10", "claude-sonnet-5"
         ]
+
+
+CLI_MODELS = [
+    {"value": "default", "resolvedModel": "claude-sonnet-5-5", "displayName": "Default (recommended)"},
+    {"value": "opus", "resolvedModel": "claude-opus-5-5", "displayName": "Opus 5.5"},
+    {"value": "sonnet", "resolvedModel": "claude-sonnet-5-5", "displayName": "Sonnet 5.5"},
+    {"value": "claude-opus-5-5", "resolvedModel": "claude-opus-5-5", "displayName": "Opus 5.5"},
+    {"value": "claude-haiku-4-5-20251001", "displayName": "Haiku 4.5"},
+]
+
+
+@pytest.fixture
+def no_anthropic_environment(monkeypatch):
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.mark.usefixtures("no_anthropic_environment")
+class TestWhereTheModelListComesFrom:
+    """A key or custom endpoint is asked its own catalog; a subscription login asks the CLI."""
+
+    @pytest.mark.parametrize(
+        "api_key,base_url,expected",
+        [
+            (None, None, False),
+            ("", "", False),
+            ("sk-ant-x", None, True),
+            (None, "https://api.z.ai/api/anthropic", True),
+        ],
+    )
+    def test_the_models_api_needs_a_key_or_a_custom_endpoint(self, api_key, base_url, expected):
+        from notebook_intelligence.claude import _uses_anthropic_api
+
+        assert _uses_anthropic_api(api_key, base_url) is expected
+
+    @pytest.mark.parametrize("name", ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"])
+    def test_the_servers_own_environment_counts(self, monkeypatch, name):
+        from notebook_intelligence.claude import _uses_anthropic_api
+
+        monkeypatch.setenv(name, "x")
+        assert _uses_anthropic_api(None, None) is True
+
+    def test_a_subscription_login_lists_what_the_cli_offers(self):
+        from notebook_intelligence.claude import fetch_claude_models, get_claude_models
+
+        with patch("notebook_intelligence.claude._query_cli_models", new=AsyncMock(return_value=CLI_MODELS)), \
+                patch("notebook_intelligence.claude._get_context_window", return_value=200000):
+            result = fetch_claude_models()
+
+        # The dropdown's own Default entry is skipped, and an alias and its full id are one model.
+        assert [m["id"] for m in result] == ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-4-5-20251001"]
+        assert [m["name"] for m in result] == ["Opus 5.5", "Sonnet 5.5", "Haiku 4.5"]
+        assert get_claude_models() == result
+
+    def test_a_key_still_asks_the_models_api(self):
+        from notebook_intelligence.claude import fetch_claude_models
+
+        query_cli = AsyncMock(return_value=CLI_MODELS)
+        with patch("notebook_intelligence.claude._query_cli_models", new=query_cli), \
+                patch("notebook_intelligence.claude._list_models_from_api", return_value=[]) as api:
+            fetch_claude_models(api_key="sk-ant-x")
+
+        api.assert_called_once()
+        query_cli.assert_not_called()
+
+    def test_a_cli_that_fails_leaves_the_cache_as_it_was(self):
+        from notebook_intelligence.claude import _claude_models_cache, fetch_claude_models
+
+        _claude_models_cache.extend([{"id": "kept", "name": "Kept", "context_window": 1}])
+        with patch("notebook_intelligence.claude._query_cli_models", new=AsyncMock(side_effect=OSError("no cli"))):
+            result = fetch_claude_models()
+
+        assert [m["id"] for m in result] == ["kept"]

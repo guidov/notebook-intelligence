@@ -352,7 +352,16 @@ export interface IModelProfile {
 export interface IAgySettings {
   enabled?: boolean;
   model?: string;
+  thought_level?: string;
   sandbox?: boolean;
+}
+
+// One thing the Agy session lets you pick (its model, its thinking level).
+export interface IAgyChoice {
+  id: string;
+  name: string;
+  current: string;
+  options: { value: string; name: string }[];
 }
 
 export class NBIConfig {
@@ -1745,6 +1754,18 @@ export class NBIAPI {
       sessions: data.sessions ?? [],
       currentCwd: data.current_cwd ?? ''
     };
+  }
+
+  // Asks a fresh agy process what it offers, which takes a few seconds.
+  static async getAgyChoices(): Promise<IAgyChoice[]> {
+    const data = await requestAPI<{ choices?: IAgyChoice[]; error?: string }>(
+      'agy-models',
+      { method: 'GET' }
+    );
+    if (data.error) {
+      throw new Error(data.error);
+    }
+    return data.choices ?? [];
   }
 
   static async resumeAcpSession(sessionId: string): Promise<void> {

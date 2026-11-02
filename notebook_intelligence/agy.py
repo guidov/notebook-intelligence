@@ -57,6 +57,29 @@ AGY_AGENT_SPEC = AcpAgentSpec(
 )
 
 
+# The session options a user can pick, in the order they are applied.
+AGY_CHOICES = ("model", "thought_level")
+
+
+def describe_choices(config_options: list) -> list[dict]:
+    """The selectable session options as plain data for the settings panel."""
+    choices = []
+    for option in config_options:
+        if not isinstance(option, schema.SessionConfigOptionSelect) or option.id not in AGY_CHOICES:
+            continue
+        values = []
+        for entry in option.options:
+            # A group holds options of its own; the panel shows them flat.
+            values.extend(entry.options if isinstance(entry, schema.SessionConfigSelectGroup) else [entry])
+        choices.append({
+            "id": option.id,
+            "name": option.name,
+            "current": option.current_value,
+            "options": [{"value": v.value, "name": v.name} for v in values],
+        })
+    return choices
+
+
 def agy_launch_args(cli_path: str, settings: dict) -> list[str]:
     args = [cli_path, "acp", "--dangerously-skip-permissions"]
     if settings.get("sandbox", True):
@@ -65,6 +88,14 @@ def agy_launch_args(cli_path: str, settings: dict) -> list[str]:
 
 
 class AgyClient(AcpAgentClient):
+    def __init__(self, host, *, apply_settings: bool = True):
+        super().__init__(host)
+        # False for a client that only asks what can be chosen: a saved model
+        # that agy rejects would otherwise stop the very session whose answer
+        # lets the user pick a valid one.
+        self._apply_settings = apply_settings
+        self.choices: list[dict] = []
+
     @property
     def acp_settings(self) -> dict:
         return self._host.nbi_config.agy_settings
@@ -107,12 +138,27 @@ class AgyClient(AcpAgentClient):
         prompt = build_claude_system_prompt(True, get_jupyter_root_dir())
         return {"antigravity": {"systemPrompt": {"append": prompt}}}
 
-    async def _configure_session(self) -> None:
-        model = (self.acp_settings.get("model") or "").strip()
-        if model:
-            await self._conn.set_config_option(
-                config_id="model", session_id=self._session_id, value=model
-            )
+    async def _configure_session(self, config_options: list) -> None:
+        self.choices = describe_choices(config_options)
+        if not self._apply_settings:
+            return
+        # The model first: choosing one resets the thinking level to its own.
+        for option_id in AGY_CHOICES:
+            value = (self.acp_settings.get(option_id) or "").strip()
+            if value:
+                await self._conn.set_config_option(
+                    config_id=option_id, session_id=self._session_id, value=value
+                )
+
+    def query_choices(self) -> dict:
+        """What a fresh agy session offers to choose (the models and thinking
+        levels), or the reason it could not be asked."""
+        try:
+            if not self._ensure_started():
+                return {"error": self._start_error or "agy did not start"}
+            return {"choices": self.choices}
+        finally:
+            self.shutdown()
 
     def query(self, request: ChatRequest, response: ChatResponse) -> Optional[str]:
         # The Jupyter UI tools find the turn through these. The relay calls them

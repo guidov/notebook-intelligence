@@ -172,7 +172,7 @@ Agy mode routes chat through the [Antigravity CLI](https://antigravity.google/) 
 
 The agent can work in the open notebook through the Jupyter tools (create notebooks, add and run cells), which are added for each session and leave your `agy` configuration unchanged. It also starts any MCP servers in your global `agy` configuration.
 
-**Agy runs every tool without asking for approval**, including shell commands and file edits, and content it reads can try to steer what it runs. There is no read-only or plan option. **Run in a sandbox**, on by default, restricts its terminal commands. The **Model** field takes an id such as `gemini-3.8-flash`; an id the agent rejects stops the session from starting.
+**Agy runs every tool without asking for approval**, including shell commands and file edits, and content it reads can try to steer what it runs. There is no read-only or plan option. **Run in a sandbox**, on by default, restricts its terminal commands. **Model** and **Thinking level** are dropdowns filled by asking `agy` what it offers, which takes a few seconds; **Refresh** asks again. A saved model that `agy` no longer lists stays selected and is shown as typed, and one that `agy` rejects stops the session from starting.
 
 The `agy` binary is found on the JupyterLab server's `PATH`, or through `NBI_AGY_CLI_PATH`. Past Agy sessions are listed by the chat header's history button.
 

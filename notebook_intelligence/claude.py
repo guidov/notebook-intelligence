@@ -1213,8 +1213,84 @@ def _client_can_authenticate(client: Any) -> bool:
     return True
 
 
+def _list_models_from_api(api_key: str | None, base_url: str | None) -> list[dict]:
+    client = _create_anthropic_client(api_key, base_url)
+    models = []
+    for model in client.models.list(limit=100).data:
+        # The Models API reports the context window directly on newer
+        # SDK/service versions (max_input_tokens). Prefer it over litellm's
+        # static database, which lags new model releases and mislabels
+        # unknown ids with the 200K default.
+        context_window = getattr(model, "max_input_tokens", None)
+        if not isinstance(context_window, int) or context_window <= 0:
+            context_window = _get_context_window(model.id)
+        models.append({
+            "id": model.id,
+            "name": model.display_name,
+            "context_window": context_window,
+        })
+    return models
+
+
+async def _query_cli_models() -> list[dict]:
+    options = ClaudeAgentOptions(
+        cli_path=resolve_claude_cli_path(),
+        cwd=get_jupyter_root_dir(),
+        # No user or project settings: the list does not depend on them, and
+        # skipping them keeps their MCP servers and hooks from starting.
+        setting_sources=[],
+        env={"CLAUDE_CODE_ENTRYPOINT": "notebook-intelligence"},
+    )
+    async with ClaudeSDKClient(options) as client:
+        info = await client.get_server_info() or {}
+    return info.get("models") or []
+
+
+def _list_models_from_cli() -> list[dict]:
+    """The models the signed-in Claude Code CLI offers, for a login with no API key.
+
+    The Models API needs a key, so a subscription login gets nothing from it.
+    The CLI reports its own list when it starts. Each entry is either an alias
+    ("opus") or a full id, with the id an alias resolves to; the full id is
+    what both the CLI and the Anthropic API accept, so that is what is listed.
+    """
+    cli_models = asyncio.run(
+        asyncio.wait_for(_query_cli_models(), CLAUDE_AGENT_CONNECT_TIMEOUT)
+    )
+    models, seen = [], set()
+    for entry in cli_models:
+        model_id = entry.get("resolvedModel") or entry.get("value")
+        # "default" is the dropdown's own Default entry.
+        if entry.get("value") == "default" or not model_id or model_id in seen:
+            continue
+        seen.add(model_id)
+        models.append({
+            "id": model_id,
+            "name": entry.get("displayName") or model_id,
+            "context_window": _get_context_window(model_id),
+        })
+    return models
+
+
+def _uses_anthropic_api(api_key: str | None, base_url: str | None) -> bool:
+    """Whether the models should come from an endpoint's API rather than the CLI.
+
+    An API key means the Models API will answer, and a custom base URL (a
+    gateway such as GLM or DeepSeek) has a catalog the CLI knows nothing about.
+    """
+    return (
+        _resolve_effective_credential(api_key, "ANTHROPIC_API_KEY") is not None
+        or _resolve_effective_credential(api_key, "ANTHROPIC_AUTH_TOKEN") is not None
+        or _resolve_effective_credential(base_url, "ANTHROPIC_BASE_URL") is not None
+    )
+
+
 def fetch_claude_models(api_key: str = None, base_url: str = None) -> list[dict]:
-    """Fetch available models from the Anthropic API and update cache.
+    """Fetch available models and update the cache.
+
+    The endpoint's Models API when an API key or custom base URL is configured,
+    the Claude Code CLI's own list otherwise. Call it from a thread: the CLI
+    path runs an event loop of its own.
 
     Single-flight: if another caller is already inside this function (e.g.
     the daemon thread launched at startup), additional callers return the
@@ -1227,31 +1303,19 @@ def fetch_claude_models(api_key: str = None, base_url: str = None) -> list[dict]
         return _claude_models_cache
     try:
         try:
-            client = _create_anthropic_client(api_key, base_url)
-            page = client.models.list(limit=100)
-            models = []
-            for model in page.data:
-                # The Models API reports the context window directly on
-                # newer SDK/service versions (max_input_tokens). Prefer it
-                # over litellm's static database, which lags new model
-                # releases and mislabels unknown ids with the 200K default.
-                context_window = getattr(model, "max_input_tokens", None)
-                if not isinstance(context_window, int) or context_window <= 0:
-                    context_window = _get_context_window(model.id)
-                models.append({
-                    "id": model.id,
-                    "name": model.display_name,
-                    "context_window": context_window,
-                })
-            global _claude_models_cache_endpoint
-            _claude_models_cache.clear()
-            _claude_models_cache.extend(models)
-            _claude_models_cache_endpoint = _endpoint_identity(api_key, base_url)
-            log.info(f"Fetched {len(models)} Claude models: {[m['id'] + ' (' + m['name'] + ')' for m in models]}")
-            return models
+            if _uses_anthropic_api(api_key, base_url):
+                models = _list_models_from_api(api_key, base_url)
+            else:
+                models = _list_models_from_cli()
         except Exception as e:
             log.warning(f"Failed to fetch Claude models: {e}")
             return _claude_models_cache
+        global _claude_models_cache_endpoint
+        _claude_models_cache.clear()
+        _claude_models_cache.extend(models)
+        _claude_models_cache_endpoint = _endpoint_identity(api_key, base_url)
+        log.info(f"Fetched {len(models)} Claude models: {[m['id'] + ' (' + m['name'] + ')' for m in models]}")
+        return models
     finally:
         _claude_models_fetch_lock.release()
 
