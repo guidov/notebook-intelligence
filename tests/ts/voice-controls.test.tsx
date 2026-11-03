@@ -12,6 +12,7 @@ import {
   MicRecorder,
   noteWalkthroughStep
 } from '../../src/voice';
+import { speechResponse, stubAudioPlayback } from './audio-playback';
 
 const HTML_404 = '<!DOCTYPE HTML><html><body><h1>404 : Not Found</h1></body>';
 
@@ -122,11 +123,11 @@ describe('VoiceControls speech during a turn', () => {
   };
 
   let spoken: string[];
-  let outcome: string;
+  let audio: ReturnType<typeof stubAudioPlayback>;
 
   beforeEach(() => {
     spoken = [];
-    outcome = 'finished';
+    audio = stubAudioPlayback();
     localStorage.setItem('notebook-intelligence:voice-read-aloud', 'true');
     jest
       .spyOn(ServerConnection, 'makeSettings')
@@ -134,18 +135,22 @@ describe('VoiceControls speech during a turn', () => {
     jest
       .spyOn(ServerConnection, 'makeRequest')
       .mockImplementation(async (url, init) => {
-        const speak = String(url).includes('voice/speak');
-        if (speak) {
+        const path = String(url);
+        if (path.includes('voice/speech')) {
           spoken.push(JSON.parse(String(init.body)).text);
         }
-        const body = speak
-          ? { outcome }
-          : { stt: true, tts: true, voice: 'af_sky', unavailable: [] };
-        return {
+        const speech = speechResponse(path, spoken[spoken.length - 1]);
+        return (speech ?? {
           ok: true,
           status: 200,
-          text: async () => JSON.stringify(body)
-        } as Response;
+          text: async () =>
+            JSON.stringify({
+              stt: true,
+              tts: true,
+              voice: 'af_sky',
+              unavailable: []
+            })
+        }) as Response;
       });
   });
 
@@ -207,39 +212,40 @@ describe('VoiceControls speech during a turn', () => {
     expect(spoken).toEqual([]);
   });
 
-  it('stays quiet for the rest of the turn after an interruption', async () => {
-    outcome = 'interrupted';
-    const first = [text('Step one.'), notice];
-    const view = await start(first);
+  it('plays what the server synthesized in the browser', async () => {
+    const view = await start([text('Step one.'), notice]);
+    view.rerender(controls([text('Step one.'), notice], true));
     await settle();
-    const second = [...first, text('Step two.'), notice];
-    view.rerender(controls(second, true));
-    await settle();
-    expect(spoken).toEqual(['Step one.']);
+    expect(audio.played).toBe(1);
   });
 
   it('stops reading out when memory is cleared', async () => {
-    const replies: Array<(body: unknown) => void> = [];
-    const stops: string[] = [];
+    const signals: AbortSignal[] = [];
+    const replies: Array<() => void> = [];
     jest
       .spyOn(ServerConnection, 'makeRequest')
-      .mockImplementation(async url => {
+      .mockImplementation(async (url, init) => {
         const path = String(url);
-        if (path.includes('voice/stop')) {
-          stops.push(path);
+        if (path.includes('voice/synthesize')) {
+          signals.push(init.signal as AbortSignal);
+          await new Promise<void>(resolve => replies.push(resolve));
         }
-        const body = path.includes('voice/speak')
-          ? await new Promise(resolve => replies.push(resolve))
-          : { stt: true, tts: true, voice: 'af_sky', unavailable: [] };
-        return {
+        return (speechResponse(path, 'Reading this.') ?? {
           ok: true,
           status: 200,
-          text: async () => JSON.stringify(body)
-        } as Response;
+          text: async () =>
+            JSON.stringify({
+              stt: true,
+              tts: true,
+              voice: 'af_sky',
+              unavailable: []
+            })
+        }) as Response;
       });
     const first = [text('Reading this.'), notice, text('And this.'), notice];
     const view = await start(first);
     await settle();
+    expect(signals).toHaveLength(1);
     view.rerender(
       <VoiceControls
         forgetCount={1}
@@ -251,10 +257,11 @@ describe('VoiceControls speech during a turn', () => {
       />
     );
     await settle();
-    expect(stops).toHaveLength(1);
-    replies.forEach(reply => reply({ outcome: 'interrupted' }));
+    expect(signals[0].aborted).toBe(true);
+    replies.forEach(reply => reply());
     await settle();
-    expect(replies).toHaveLength(1);
+    expect(audio.played).toBe(0);
+    expect(signals).toHaveLength(1);
   });
 
   it('does not speak the rest of a turn the user stopped', async () => {
@@ -274,6 +281,7 @@ describe('VoiceControls hands-free walkthrough', () => {
   const voice = (ms: number) => new Float32Array((16000 * ms) / 1000).fill(0.1);
 
   beforeEach(() => {
+    stubAudioPlayback();
     feed = undefined;
     transcript = '';
     onUtterance = jest.fn();
@@ -292,11 +300,13 @@ describe('VoiceControls hands-free walkthrough', () => {
       .spyOn(ServerConnection, 'makeRequest')
       .mockImplementation(async url => {
         const path = String(url);
-        const body = path.includes('voice/speak')
-          ? { outcome: 'finished' }
-          : path.includes('voice/transcribe')
-            ? { text: transcript }
-            : { stt: true, tts: true, voice: 'af_sky', unavailable: [] };
+        const speech = speechResponse(path, 'Spoken.');
+        if (speech) {
+          return speech as Response;
+        }
+        const body = path.includes('voice/transcribe')
+          ? { text: transcript }
+          : { stt: true, tts: true, voice: 'af_sky', unavailable: [] };
         return {
           ok: true,
           status: 200,

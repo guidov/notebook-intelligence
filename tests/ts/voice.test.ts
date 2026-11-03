@@ -1,5 +1,7 @@
 // Copyright (c) Mehmet Bektas <mbektasgh@outlook.com>
 
+import { ServerConnection } from '@jupyterlab/services';
+
 import { ResponseStreamDataType } from '../../src/tokens';
 import {
   encodeWav,
@@ -7,10 +9,12 @@ import {
   insertDictation,
   speakableSegments,
   SpeechOutcome,
+  SpeechPlayer,
   SpeechQueue,
   setSpeechGate,
   waitForSpeech
 } from '../../src/voice';
+import { speechResponse, stubAudioPlayback } from './audio-playback';
 
 function readBlob(blob: Blob): Promise<ArrayBuffer> {
   return new Promise(resolve => {
@@ -276,5 +280,98 @@ describe('SpeechQueue', () => {
     await queue.drained();
     expect(onError).toHaveBeenCalledWith(new Error('no kokoro'));
     expect(queue.speaking).toBe(false);
+  });
+});
+
+describe('SpeechPlayer', () => {
+  let audio: ReturnType<typeof stubAudioPlayback>;
+  let requests: string[];
+
+  beforeEach(() => {
+    audio = stubAudioPlayback();
+    requests = [];
+    jest
+      .spyOn(ServerConnection, 'makeSettings')
+      .mockReturnValue({ baseUrl: 'http://h/' } as ServerConnection.ISettings);
+  });
+
+  function serve(chunks: string[]) {
+    jest
+      .spyOn(ServerConnection, 'makeRequest')
+      .mockImplementation(async url => {
+        const path = String(url);
+        requests.push(path);
+        if (path.includes('voice/speech')) {
+          return {
+            ok: true,
+            status: 200,
+            text: async () => JSON.stringify({ chunks })
+          } as Response;
+        }
+        return speechResponse(path, '') as Response;
+      });
+  }
+
+  it('plays every chunk the server cut the reply into', async () => {
+    serve(['One.', 'Two.', 'Three.']);
+    expect(await new SpeechPlayer().speak('One. Two. Three.')).toBe('finished');
+    expect(audio.played).toBe(3);
+    expect(requests.filter(r => r.includes('voice/synthesize'))).toHaveLength(
+      3
+    );
+  });
+
+  it('finishes without playing when there is nothing to say', async () => {
+    serve([]);
+    expect(await new SpeechPlayer().speak('```code```')).toBe('finished');
+    expect(audio.played).toBe(0);
+  });
+
+  it('is interrupted by stop and plays no more of the reply', async () => {
+    serve(['One.', 'Two.']);
+    jest
+      .spyOn(HTMLMediaElement.prototype, 'play')
+      .mockImplementation(() => new Promise(() => undefined));
+    const player = new SpeechPlayer();
+    const speaking = player.speak('One. Two.');
+    await new Promise(resolve => setTimeout(resolve, 10));
+    player.stop();
+    expect(await speaking).toBe('interrupted');
+    expect(requests.filter(r => r.includes('voice/synthesize'))).toHaveLength(
+      2
+    );
+  });
+
+  it('reports a server failure with the server message', async () => {
+    jest.spyOn(ServerConnection, 'makeRequest').mockResolvedValue({
+      ok: false,
+      status: 502,
+      text: async () => JSON.stringify({ message: 'Kokoro answered 500' })
+    } as Response);
+    await expect(new SpeechPlayer().speak('Hello.')).rejects.toThrow(
+      'Kokoro answered 500'
+    );
+  });
+
+  it('reports a synthesis failure with the server message', async () => {
+    jest
+      .spyOn(ServerConnection, 'makeRequest')
+      .mockImplementation(async url => {
+        if (String(url).includes('voice/speech')) {
+          return {
+            ok: true,
+            status: 200,
+            text: async () => JSON.stringify({ chunks: ['Hello.'] })
+          } as Response;
+        }
+        return {
+          ok: false,
+          status: 502,
+          json: async () => ({ message: 'Kokoro answered 500' })
+        } as Response;
+      });
+    await expect(new SpeechPlayer().speak('Hello.')).rejects.toThrow(
+      'Kokoro answered 500'
+    );
   });
 });

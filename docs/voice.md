@@ -29,11 +29,11 @@ Between steps you can ask a question or ask for a change, and it stays on that s
 | Path      | Service                                                                                                                          |
 | --------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | Listening | The browser captures 16 kHz audio and NBI posts it to the `whisper-server` in `dictate.toml`, with the fields `dictate.py` sends |
-| Speech    | The Kokoro bridge in `voicemode.env` synthesizes WAV, and the Jupyter server plays it with `pw-play`                             |
+| Speech    | The Kokoro bridge in `voicemode.env` synthesizes WAV, and the browser plays it                                                   |
 
 NBI goes to `whisper-server` directly rather than through the bridge on `:2022`, because the bridge drops `prompt`, the vocabulary hint in `dictate.toml`.
 
-Speech plays on the machine running Jupyter, not the one running the browser. A Jupyter server run as a system service still reaches your PipeWire session, through `/run/user/<uid>`, as long as that user is logged in. The voice, speed and pronunciation rules come from `VOICEMODE_VOICES`, `VOICEMODE_TTS_SPEED` and `VOICEMODE_PRONOUNCE`.
+Speech plays in the browser, so it comes out of the speakers of whichever machine you are using, however far away the Jupyter server is. The server cleans a reply into sentences and synthesizes each one; the browser fetches the next while the current one plays. Whisper and Kokoro only need to be reachable from the Jupyter server, so they can run in the cloud next to it. The voice, speed and pronunciation rules come from `VOICEMODE_VOICES`, `VOICEMODE_TTS_SPEED` and `VOICEMODE_PRONOUNCE`.
 
 | Setting                    | Default                               |
 | -------------------------- | ------------------------------------- |
@@ -63,7 +63,7 @@ Speech also has to stand out from the room: the detector tracks the background l
 
 ## With `dictate.py`
 
-The push-to-talk key keeps working as before, since the chat prompt is a text field like any other. It also interrupts speech: `dictate.py` runs `pkill -f voicemode_summary` when the key goes down, and NBI's audio files carry that name. A hands-free conversation then goes straight back to listening, so if you hold the key to answer, both `dictate.py` and the panel hear you and the text may arrive twice. Use one or the other within a conversation.
+The push-to-talk key keeps working as before, since the chat prompt is a text field like any other. It no longer interrupts speech, which plays in the browser; use the Stop button. In a hands-free conversation, if you hold the key to answer, both `dictate.py` and the panel hear you and the text may arrive twice. Use one or the other within a conversation.
 
 ## Limits
 

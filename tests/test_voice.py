@@ -143,94 +143,10 @@ class TestCleanTranscript:
         assert voice.clean_transcript(" Run the [first] test. ") == "Run the [first] test."
 
 
-class _FakeProcess:
-    def __init__(self, returncode=0, stderr=b""):
-        self.returncode = None
-        self._final = returncode
-        self._stderr = stderr
-        self.terminated = False
-
-    def terminate(self):
-        self.terminated = True
-
-    async def communicate(self):
-        self.returncode = self._final
-        return b"", self._stderr
-
-
 def _settings():
     return voice.VoiceSettings(
         whisper_url="http://w/inference", tts_base_url="http://t/v1", voice="af_sky"
     )
-
-
-def _speak(player, text, processes):
-    spawned = []
-
-    async def spawn(*args, **_kwargs):
-        spawned.append(args)
-        return processes.pop(0)
-
-    async def run():
-        with patch.object(voice, "synthesize", AsyncMock(return_value=b"RIFF")), patch.object(
-            voice.asyncio, "create_subprocess_exec", spawn
-        ):
-            return await player.speak(_settings(), text)
-
-    return asyncio.run(run()), spawned
-
-
-class TestSpeechPlayer:
-    LONG_TEXT = ". ".join(["This sentence is long enough to fill a chunk on its own terms"] * 12)
-
-    def test_plays_every_chunk_through_a_file_dictate_can_kill(self):
-        chunks = voice.split_speech_chunks(self.LONG_TEXT)
-        assert len(chunks) > 1
-        outcome, spawned = _speak(
-            voice.SpeechPlayer(), self.LONG_TEXT, [_FakeProcess() for _ in chunks]
-        )
-        assert outcome == voice.OUTCOME_FINISHED
-        assert len(spawned) == len(chunks)
-        # dictate.py's push-to-talk key runs `pkill -f voicemode_summary`.
-        assert all(args[0] == "pw-play" and "voicemode_summary" in args[1] for args in spawned)
-
-    def test_killed_player_abandons_the_rest_of_the_reply(self):
-        chunks = voice.split_speech_chunks(self.LONG_TEXT)
-        processes = [_FakeProcess(returncode=1)] + [_FakeProcess() for _ in chunks[1:]]
-        outcome, spawned = _speak(voice.SpeechPlayer(), self.LONG_TEXT, processes)
-        assert outcome == voice.OUTCOME_INTERRUPTED
-        assert len(spawned) == 1
-
-    def test_player_failure_is_reported_not_treated_as_an_interruption(self):
-        with pytest.raises(voice.VoiceError, match="no audio server"):
-            _speak(
-                voice.SpeechPlayer(),
-                "Hello.",
-                [_FakeProcess(returncode=1, stderr=b"no audio server")],
-            )
-
-    def test_nothing_speakable_finishes_without_playing(self):
-        outcome, spawned = _speak(voice.SpeechPlayer(), "```\ncode\n```", [])
-        assert outcome == voice.OUTCOME_FINISHED
-        assert spawned == []
-
-    def test_never_writes_the_pid_file_dictate_signals(self, tmp_path, monkeypatch):
-        # dictate.py sends SIGTERM to this PID, which here would be Jupyter.
-        monkeypatch.setenv("HOME", str(tmp_path))
-        (tmp_path / ".voicemode").mkdir()
-        _speak(voice.SpeechPlayer(), "Hello.", [_FakeProcess()])
-        assert not (tmp_path / ".voicemode" / "summary_player.pid").exists()
-
-
-class TestPlayerEnvironment:
-    def test_system_service_without_a_runtime_dir_gets_the_users(self, monkeypatch):
-        monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
-        monkeypatch.setattr(voice.os, "getuid", lambda: 1234)
-        assert voice._player_env()["XDG_RUNTIME_DIR"] == "/run/user/1234"
-
-    def test_an_existing_runtime_dir_is_kept(self, monkeypatch):
-        monkeypatch.setenv("XDG_RUNTIME_DIR", "/custom/run")
-        assert voice._player_env()["XDG_RUNTIME_DIR"] == "/custom/run"
 
 
 class TestVoiceHandlers(AsyncHTTPTestCase):
@@ -295,20 +211,40 @@ class TestVoiceHandlers(AsyncHTTPTestCase):
         assert response.code == 200
         assert json.loads(response.body)["unavailable"] == ["no config"]
 
-    def test_speak_answers_with_the_outcome(self):
-        speak = AsyncMock(return_value=voice.OUTCOME_INTERRUPTED)
-        with patch.object(voice._player, "speak", speak):
-            response = self._post("speak", json.dumps({"text": "Hello."}))
-        assert json.loads(response.body) == {"outcome": voice.OUTCOME_INTERRUPTED}
+    def test_speech_is_cleaned_into_what_is_said(self):
+        text = "First sentence here. Second one follows.\n```\ncode\n```"
+        response = self._post("speech", json.dumps({"text": text}))
+        assert json.loads(response.body) == {"chunks": ["First sentence here. Second one follows."]}
 
-    def test_speak_rejects_oversized_text(self):
+    def test_a_long_reply_is_split_between_sentences(self):
+        sentence = "This sentence is long enough to fill a chunk on its own terms."
+        response = self._post("speech", json.dumps({"text": " ".join([sentence] * 12)}))
+        chunks = json.loads(response.body)["chunks"]
+        assert len(chunks) > 1
+        assert all(chunk.endswith(".") for chunk in chunks)
+
+    def test_speech_rejects_oversized_text(self):
         with patch.object(voice, "MAX_SPEECH_CHARS", 3):
-            assert self._post("speak", json.dumps({"text": "Hello."})).code == 400
+            assert self._post("speech", json.dumps({"text": "Hello."})).code == 400
 
-    def test_stop_stops_the_player(self):
-        with patch.object(voice._player, "stop") as stop:
-            assert self._post("stop", b"").code == 200
-        stop.assert_called_once()
+    def test_synthesize_answers_with_the_audio(self):
+        with patch.object(voice, "synthesize", AsyncMock(return_value=self.WAV)) as mock:
+            response = self._post("synthesize", json.dumps({"text": "Hello."}))
+        assert response.code == 200
+        assert response.headers["Content-Type"] == "audio/wav"
+        assert response.body == self.WAV
+        assert mock.await_args.args[1] == "Hello."
+
+    def test_synthesize_failure_is_a_bad_gateway_with_the_reason(self):
+        failure = AsyncMock(side_effect=voice.VoiceError("Kokoro answered 500"))
+        with patch.object(voice, "synthesize", failure):
+            response = self._post("synthesize", json.dumps({"text": "Hello."}))
+        assert response.code == 502
+        assert json.loads(response.body)["message"] == "Kokoro answered 500"
+
+    def test_synthesize_rejects_oversized_text(self):
+        with patch.object(voice, "MAX_SPEECH_CHARS", 3):
+            assert self._post("synthesize", json.dumps({"text": "Hello."})).code == 400
 
 
 def test_multipart_carries_the_fields_and_the_audio():
@@ -378,9 +314,7 @@ def test_status_reports_each_service_that_is_down():
         tts_base_url="http://127.0.0.1:8880/v1",
         voice="af_sky",
     )
-    with patch.object(voice, "_responds", responds), patch.object(
-        voice.shutil, "which", return_value="/usr/bin/pw-play"
-    ):
+    with patch.object(voice, "_responds", responds):
         status = asyncio.run(voice.voice_status(settings))
     assert status["stt"] is False
     assert status["tts"] is True

@@ -1,6 +1,8 @@
 // Copyright (c) Mehmet Bektas <mbektasgh@outlook.com>
 
-import { requestAPI } from './handler';
+import { URLExt } from '@jupyterlab/coreutils';
+import { ServerConnection } from '@jupyterlab/services';
+import { requestAPI, withLocale } from './handler';
 import { getTrans } from './i18n';
 import { ResponseStreamDataType } from './tokens';
 
@@ -26,16 +28,111 @@ export async function transcribeRecording(wav: Blob): Promise<string> {
   return text;
 }
 
-export async function speakText(text: string): Promise<SpeechOutcome> {
-  const { outcome } = await requestAPI<{ outcome: SpeechOutcome }>(
-    'voice/speak',
-    { method: 'POST', body: JSON.stringify({ text }) }
+/** One chunk of speech as audio, synthesized by the server. */
+async function fetchSpeechAudio(
+  text: string,
+  signal: AbortSignal
+): Promise<Blob> {
+  const settings = ServerConnection.makeSettings();
+  const url = withLocale(
+    URLExt.join(settings.baseUrl, 'notebook-intelligence', 'voice/synthesize')
   );
-  return outcome;
+  const response = await ServerConnection.makeRequest(
+    url,
+    { method: 'POST', body: JSON.stringify({ text }), signal },
+    settings
+  );
+  if (!response.ok) {
+    const { message } = await response.json();
+    throw new ServerConnection.ResponseError(response, message);
+  }
+  return response.blob();
 }
 
-export async function stopSpeaking(): Promise<void> {
-  await requestAPI<Record<string, never>>('voice/stop', { method: 'POST' });
+/**
+ * Plays a reply through the browser's speakers. The server cleans the text into
+ * sentences and synthesizes each; this fetches the next while the current one
+ * plays, so there is no gap, and a new reply or stop() ends the one in progress.
+ */
+export class SpeechPlayer {
+  private _generation = 0;
+  private _abort: AbortController | null = null;
+  private _audio: HTMLAudioElement | null = null;
+  private _endPlayback: (() => void) | null = null;
+
+  stop(): void {
+    this._generation += 1;
+    this._abort?.abort();
+    this._audio?.pause();
+    this._endPlayback?.();
+  }
+
+  async speak(text: string): Promise<SpeechOutcome> {
+    this.stop();
+    const generation = this._generation;
+    const abort = new AbortController();
+    this._abort = abort;
+    try {
+      const { chunks } = await requestAPI<{ chunks: string[] }>(
+        'voice/speech',
+        { method: 'POST', body: JSON.stringify({ text }), signal: abort.signal }
+      );
+      const fetchChunk = (index: number): Promise<Blob> | null => {
+        if (index >= chunks.length) {
+          return null;
+        }
+        const audio = fetchSpeechAudio(chunks[index], abort.signal);
+        // A fetch abandoned by stop() is not an error; one that is awaited
+        // still throws its own.
+        audio.catch(() => undefined);
+        return audio;
+      };
+      let next = fetchChunk(0);
+      for (let index = 0; next; index++) {
+        const audio = await next;
+        next = fetchChunk(index + 1);
+        if (generation !== this._generation || !(await this._play(audio))) {
+          return 'interrupted';
+        }
+      }
+      return 'finished';
+    } catch (error) {
+      if (generation !== this._generation) {
+        return 'interrupted';
+      }
+      throw error;
+    }
+  }
+
+  /** True when the audio played to the end, false when stop() cut it short. */
+  private _play(audio: Blob): Promise<boolean> {
+    const url = URL.createObjectURL(audio);
+    return new Promise<boolean>((resolve, reject) => {
+      const element = new Audio(url);
+      this._audio = element;
+      this._endPlayback = () => resolve(false);
+      element.onended = () => resolve(true);
+      element.onerror = () => {
+        const trans = getTrans();
+        reject(new Error(trans.__('Audio failed to play')));
+      };
+      element.play().catch(reject);
+    }).finally(() => {
+      URL.revokeObjectURL(url);
+      this._audio = null;
+      this._endPlayback = null;
+    });
+  }
+}
+
+const speechPlayer = new SpeechPlayer();
+
+export function speakText(text: string): Promise<SpeechOutcome> {
+  return speechPlayer.speak(text);
+}
+
+export function stopSpeaking(): void {
+  speechPlayer.stop();
 }
 
 export interface ISpeakableContent {

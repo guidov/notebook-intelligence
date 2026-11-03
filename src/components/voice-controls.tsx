@@ -254,7 +254,7 @@ export function VoiceControls(props: IVoiceControlsProps) {
       takeWalkthroughStep();
       queue.mute();
       if (queue.speaking) {
-        void stopSpeaking();
+        stopSpeaking();
       }
       if (phaseRef.current === 'pausing') {
         setPhase('listening');
@@ -268,7 +268,7 @@ export function VoiceControls(props: IVoiceControlsProps) {
     if (reply?.stopped) {
       queue.mute();
       if (queue.speaking) {
-        void stopSpeaking();
+        stopSpeaking();
       }
     }
     // Never talk over a recording the user started while the reply streamed.
@@ -313,16 +313,16 @@ export function VoiceControls(props: IVoiceControlsProps) {
       recorderRef.current = null;
       queue.mute();
       if (phaseRef.current === 'speaking') {
-        void stopSpeaking();
+        stopSpeaking();
       }
     },
     []
   );
 
-  const silence = async () => {
+  const silence = () => {
     queue.mute();
     if (phaseRef.current === 'speaking') {
-      await stopSpeaking();
+      stopSpeaking();
     }
   };
 
@@ -332,7 +332,7 @@ export function VoiceControls(props: IVoiceControlsProps) {
       return;
     }
     try {
-      await silence();
+      silence();
       await startRecording('dictating');
     } catch (error) {
       recorderRef.current = null;
@@ -347,7 +347,7 @@ export function VoiceControls(props: IVoiceControlsProps) {
     if (next) {
       queue.reset();
     } else {
-      void silence();
+      silence();
     }
   };
 
@@ -372,7 +372,7 @@ export function VoiceControls(props: IVoiceControlsProps) {
     if (talkingRef.current) {
       talkingRef.current = false;
       setTalking(false);
-      await silence();
+      silence();
       const recorder = recorderRef.current;
       recorderRef.current = null;
       await recorder?.stop();
@@ -382,7 +382,7 @@ export function VoiceControls(props: IVoiceControlsProps) {
     talkingRef.current = true;
     setTalking(true);
     try {
-      await silence();
+      silence();
       queue.reset();
       // A reply still streaming starts the listening loop when it has been spoken.
       if (!props.requestInProgress) {
@@ -452,7 +452,7 @@ export function VoiceControls(props: IVoiceControlsProps) {
           className="user-input-footer-button"
           aria-label={trans.__('Stop speaking')}
           title={trans.__('Stop speaking')}
-          onClick={() => void silence().catch(fail)}
+          onClick={silence}
         >
           <MdStop aria-hidden="true" />
         </button>

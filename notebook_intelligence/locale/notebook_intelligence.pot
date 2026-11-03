@@ -556,6 +556,10 @@ msgstr ""
 msgid "Attribute detail"
 msgstr ""
 
+#: src/voice.ts
+msgid "Audio failed to play"
+msgstr ""
+
 #: src/components/voice-controls.tsx
 msgid "Auto-advance is off: waiting for you after each step"
 msgstr ""

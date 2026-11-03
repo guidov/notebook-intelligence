@@ -6,22 +6,16 @@ Speech-to-text posts to the whisper-server named in dictate.toml, with the same
 form fields dictate.py sends. It skips the voice bridge on :2022 because the
 bridge drops ``prompt``, the vocabulary hint dictation accuracy depends on.
 
-Text-to-speech asks the Kokoro bridge for WAV and plays it on this machine with
-pw-play. Each file name contains ``voicemode_summary`` because dictate.py runs
-``pkill -f voicemode_summary`` when the push-to-talk key goes down, which is what
-makes that key interrupt speech here too.
-
-Never write ~/.voicemode/summary_player.pid: dictate.py sends SIGTERM to whatever
-PID it finds there, and here that would be the Jupyter server.
+Text-to-speech asks the Kokoro bridge for WAV. The server only cleans a reply
+into sentences and synthesizes each one; the browser plays them, so speech comes
+out wherever the user is, however far the Jupyter server is.
 """
 
 import asyncio
 import json
 import os
 import re
-import shutil
 import sys
-import tempfile
 import uuid
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
@@ -45,9 +39,6 @@ VOICEMODE_ENV_ENV = "NBI_VOICE_VOICEMODE_ENV"
 DEFAULT_DICTATE_CONFIG = "~/intel-speech-to-text/dictate.toml"
 DEFAULT_VOICEMODE_ENV = "~/.voicemode/voicemode.env"
 
-SPEECH_FILE_MARKER = "voicemode_summary_nbi"
-PLAYER = "pw-play"
-
 MAX_AUDIO_BYTES = 32 * 1024 * 1024
 MAX_SPEECH_CHARS = 40_000
 SPEECH_CHUNK_CHARS = 300
@@ -59,9 +50,6 @@ SYNTHESIS_TIMEOUT_SECONDS = 60.0
 NO_SPEECH_PHRASES = {"you", "thank you", "thanks", "thank you very much", "thanks for watching", "thank you for watching", "bye"}
 
 MIN_PASS_AGREEMENT = 0.6
-
-OUTCOME_FINISHED = "finished"
-OUTCOME_INTERRUPTED = "interrupted"
 
 
 class VoiceError(Exception):
@@ -300,84 +288,15 @@ async def voice_status(settings: VoiceSettings) -> dict:
         _responds(_service_root(settings.whisper_url)),
         _responds(f"{_service_root(settings.tts_base_url)}health"),
     )
-    playback = shutil.which(PLAYER) is not None
     unavailable = [
         name
         for name, ok in (
             (f"whisper-server at {settings.whisper_url}", stt),
             (f"Kokoro at {settings.tts_base_url}", tts),
-            (PLAYER, playback),
         )
         if not ok
     ]
-    return {"stt": stt, "tts": tts and playback, "voice": settings.voice, "unavailable": unavailable}
-
-
-def _player_env() -> dict:
-    """pw-play finds PipeWire through XDG_RUNTIME_DIR, which a Jupyter server run
-    as a system service does not have; without it pw-play fails with "Host is down"."""
-    return {**os.environ, "XDG_RUNTIME_DIR": os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"}
-
-
-class SpeechPlayer:
-    """Plays one reply at a time; a new reply or stop() ends the one in progress."""
-
-    def __init__(self):
-        self._generation = 0
-        self._process = None
-
-    def stop(self) -> None:
-        self._generation += 1
-        if self._process is not None and self._process.returncode is None:
-            self._process.terminate()
-
-    async def speak(self, settings: VoiceSettings, text: str) -> str:
-        self.stop()
-        generation = self._generation
-        chunks = split_speech_chunks(clean_for_speech(text, settings.pronunciations))
-        pending = None
-        try:
-            with tempfile.TemporaryDirectory(prefix="nbi-voice-") as directory:
-                for index, chunk in enumerate(chunks):
-                    audio = await (pending or asyncio.ensure_future(synthesize(settings, chunk)))
-                    if generation != self._generation:
-                        return OUTCOME_INTERRUPTED
-                    path = os.path.join(directory, f"{SPEECH_FILE_MARKER}_{index}.wav")
-                    Path(path).write_bytes(audio)
-                    # Synthesize the next chunk during this one's playback so there
-                    # is no audible gap between them.
-                    pending = (
-                        asyncio.ensure_future(synthesize(settings, chunks[index + 1]))
-                        if index + 1 < len(chunks)
-                        else None
-                    )
-                    if not await self._play(path, generation):
-                        return OUTCOME_INTERRUPTED
-        finally:
-            if pending is not None:
-                pending.cancel()
-        return OUTCOME_FINISHED
-
-    async def _play(self, path: str, generation: int) -> bool:
-        """True when the file played to the end, False when something interrupted it."""
-        self._process = await asyncio.create_subprocess_exec(
-            PLAYER,
-            path,
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.PIPE,
-            env=_player_env(),
-        )
-        if generation != self._generation:
-            self._process.terminate()
-        _, stderr = await self._process.communicate()
-        # pw-play exits 1 and says nothing when terminated, which is how the
-        # push-to-talk key's pkill looks from here. Anything on stderr is a real failure.
-        if self._process.returncode != 0 and stderr.strip():
-            raise VoiceError(f"{PLAYER} failed: {stderr.decode(errors='replace').strip()}")
-        return self._process.returncode == 0 and generation == self._generation
-
-
-_player = SpeechPlayer()
+    return {"stt": stt, "tts": tts, "voice": settings.voice, "unavailable": unavailable}
 
 
 def _settings_or_error() -> VoiceSettings:
@@ -413,35 +332,33 @@ class VoiceTranscribeHandler(APIHandler):
         self.finish({"text": text})
 
 
-class VoiceSpeakHandler(APIHandler):
-    """Answers when speech has ended, so a hands-free client knows when to listen again."""
+def _speech_text(handler: APIHandler) -> str:
+    text = handler.get_json_body().get("text", "")
+    if not isinstance(text, str) or len(text) > MAX_SPEECH_CHARS:
+        raise tornado.web.HTTPError(400, f"text must be a string of at most {MAX_SPEECH_CHARS} characters")
+    return text
+
+
+class VoiceSpeechHandler(APIHandler):
+    """Turns a reply into the sentences to say; the browser then asks for each one's audio."""
 
     @tornado.web.authenticated
     async def post(self):
-        text = self.get_json_body().get("text", "")
-        if not isinstance(text, str) or len(text) > MAX_SPEECH_CHARS:
-            raise tornado.web.HTTPError(400, f"text must be a string of at most {MAX_SPEECH_CHARS} characters")
-        self._speaking = True
+        settings = _settings_or_error()
+        self.finish({"chunks": split_speech_chunks(clean_for_speech(_speech_text(self), settings.pronunciations))})
+
+
+class VoiceSynthesizeHandler(APIHandler):
+    """One chunk of speech as WAV."""
+
+    @tornado.web.authenticated
+    async def post(self):
+        text = _speech_text(self)
         try:
-            outcome = await _player.speak(_settings_or_error(), text)
+            audio = await synthesize(_settings_or_error(), text)
         except VoiceError as error:
             raise tornado.web.HTTPError(502, str(error)) from error
-        finally:
-            self._speaking = False
-        self.finish({"outcome": outcome})
-
-    def on_connection_close(self):
-        # A closed or reloaded tab has no Stop button left to press.
-        if getattr(self, "_speaking", False):
-            _player.stop()
-        super().on_connection_close()
-
-
-class VoiceStopHandler(APIHandler):
-    @tornado.web.authenticated
-    async def post(self):
-        _player.stop()
-        self.finish({})
+        self.finish(audio, set_content_type="audio/wav")
 
 
 def voice_handlers(base_url: str) -> list:
@@ -451,6 +368,6 @@ def voice_handlers(base_url: str) -> list:
     return [
         (route("status"), VoiceStatusHandler),
         (route("transcribe"), VoiceTranscribeHandler),
-        (route("speak"), VoiceSpeakHandler),
-        (route("stop"), VoiceStopHandler),
+        (route("speech"), VoiceSpeechHandler),
+        (route("synthesize"), VoiceSynthesizeHandler),
     ]
