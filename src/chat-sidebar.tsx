@@ -65,6 +65,7 @@ import {
   VscAdd,
   VscClose,
   VscHistory,
+  VscRadioTower,
   VscTriangleRight,
   VscTriangleDown,
   VscSettingsGear,
@@ -4399,6 +4400,36 @@ function SidebarComponent(props: any) {
             <VscHistory />
           </button>
         )}
+        {NBIAPI.config.remoteControlUrl && (
+          <button
+            type="button"
+            className="user-input-footer-button"
+            onClick={() => {
+              const url = NBIAPI.config.remoteControlUrl;
+              if (url) {
+                window.open(url, '_blank', 'noopener,noreferrer');
+              }
+            }}
+            aria-label={
+              NBIAPI.config.isInClaudeCodeMode
+                ? trans.__('Open Claude Remote Control')
+                : trans.__('Open Antigravity Remote Control')
+            }
+            title={
+              NBIAPI.config.isInClaudeCodeMode
+                ? trans.__(
+                    'Open Claude Remote Control in browser (%1)',
+                    NBIAPI.config.remoteControlUrl
+                  )
+                : trans.__(
+                    'Open Antigravity Remote Control in browser (%1)',
+                    NBIAPI.config.remoteControlUrl
+                  )
+            }
+          >
+            <VscRadioTower aria-hidden="true" />
+          </button>
+        )}
         <button
           type="button"
           className="user-input-footer-button"
@@ -4826,13 +4857,60 @@ function SidebarComponent(props: any) {
               )}
               {NBIAPI.config.isInClaudeCodeMode && (
                 <span
-                  title={trans.__('Claude mode')}
+                  title={
+                    NBIAPI.config.remoteControlUrl
+                      ? trans.__(
+                          'Claude mode - Open Remote Control in browser (%1)',
+                          NBIAPI.config.remoteControlUrl
+                        )
+                      : trans.__('Claude mode')
+                  }
                   className="claude-icon"
+                  style={
+                    NBIAPI.config.remoteControlUrl
+                      ? { cursor: 'pointer' }
+                      : undefined
+                  }
+                  onClick={
+                    NBIAPI.config.remoteControlUrl
+                      ? () => {
+                          const url = NBIAPI.config.remoteControlUrl;
+                          if (url) {
+                            window.open(url, '_blank', 'noopener,noreferrer');
+                          }
+                        }
+                      : undefined
+                  }
                   dangerouslySetInnerHTML={{ __html: claudeSvgStr }}
                 ></span>
               )}
               {NBIAPI.config.isInAgyMode && (
-                <span title={trans.__('Agy mode')} className="agy-mode-badge">
+                <span
+                  title={
+                    NBIAPI.config.remoteControlUrl
+                      ? trans.__(
+                          'Agy mode - Open Remote Control in browser (%1)',
+                          NBIAPI.config.remoteControlUrl
+                        )
+                      : trans.__('Agy mode')
+                  }
+                  className="agy-mode-badge"
+                  style={
+                    NBIAPI.config.remoteControlUrl
+                      ? { cursor: 'pointer' }
+                      : undefined
+                  }
+                  onClick={
+                    NBIAPI.config.remoteControlUrl
+                      ? () => {
+                          const url = NBIAPI.config.remoteControlUrl;
+                          if (url) {
+                            window.open(url, '_blank', 'noopener,noreferrer');
+                          }
+                        }
+                      : undefined
+                  }
+                >
                   Agy
                 </span>
               )}

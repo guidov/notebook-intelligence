@@ -306,11 +306,16 @@ def test_root_identity_alias_is_excluded_without_textual_or_symlink_match(
         entry = alias
     root_info = workspace.stat()
     original_stat = Path.stat
+    original_lstat = Path.lstat
 
     def aliased_stat(path, *args, **kwargs):
         return root_info if path == alias else original_stat(path, *args, **kwargs)
 
+    def aliased_lstat(path, *args, **kwargs):
+        return root_info if path == alias else original_lstat(path, *args, **kwargs)
+
     monkeypatch.setattr(Path, "stat", aliased_stat)
+    monkeypatch.setattr(Path, "lstat", aliased_lstat)
     monkeypatch.setenv("PATH", str(entry))
     assert registry.acp_adapter_path(str(workspace)) == ""
     with pytest.raises(FileNotFoundError):
@@ -328,11 +333,16 @@ def test_intermediate_workspace_identity_alias_is_excluded(layout, monkeypatch):
     assert entry.resolve() == trusted
     root_info = workspace.stat()
     original_stat = Path.stat
+    original_lstat = Path.lstat
 
     def aliased_stat(path, *args, **kwargs):
         return root_info if path == alias else original_stat(path, *args, **kwargs)
 
+    def aliased_lstat(path, *args, **kwargs):
+        return root_info if path == alias else original_lstat(path, *args, **kwargs)
+
     monkeypatch.setattr(Path, "stat", aliased_stat)
+    monkeypatch.setattr(Path, "lstat", aliased_lstat)
     monkeypatch.setenv("PATH", str(entry))
     assert registry.acp_adapter_path(str(workspace)) == ""
     with pytest.raises(FileNotFoundError):
@@ -449,11 +459,16 @@ def test_default_executable_validation_rejects_workspace_identity_alias(layout, 
     interpreter = _executable(alias / "node")
     root_info = workspace.stat()
     original_stat = Path.stat
+    original_lstat = Path.lstat
 
     def aliased_stat(path, *args, **kwargs):
         return root_info if path == alias else original_stat(path, *args, **kwargs)
 
+    def aliased_lstat(path, *args, **kwargs):
+        return root_info if path == alias else original_lstat(path, *args, **kwargs)
+
     monkeypatch.setattr(Path, "stat", aliased_stat)
+    monkeypatch.setattr(Path, "lstat", aliased_lstat)
     with pytest.raises(ValueError, match="outside the workspace"):
         registry.validate_acp_executable_path(str(interpreter), str(workspace))
 
@@ -504,13 +519,20 @@ def test_unreadable_ancestor_is_skipped(layout, monkeypatch):
     directory.mkdir(parents=True)
     _executable(directory / "codex-acp")
     original_stat = Path.stat
+    original_lstat = Path.lstat
 
     def failing_stat(path, *args, **kwargs):
         if path == unreadable:
             raise PermissionError("unreadable fixture")
         return original_stat(path, *args, **kwargs)
 
+    def failing_lstat(path, *args, **kwargs):
+        if path == unreadable:
+            raise PermissionError("unreadable fixture")
+        return original_lstat(path, *args, **kwargs)
+
     monkeypatch.setattr(Path, "stat", failing_stat)
+    monkeypatch.setattr(Path, "lstat", failing_lstat)
     monkeypatch.setenv("PATH", str(directory) + os.pathsep + str(trusted))
     assert registry.acp_adapter_path(str(workspace)) == str(trusted.resolve())
     assert _resolve(workspace) == [str(installed.resolve())]
@@ -539,6 +561,7 @@ def test_unknown_filesystem_identity_fails_closed(layout, monkeypatch, zero_iden
     _executable(trusted / "codex-acp")
     failing_path = workspace if zero_identity_at == "root" else trusted
     original_stat = Path.stat
+    original_lstat = Path.lstat
 
     def zero_identity_stat(path, *args, **kwargs):
         info = original_stat(path, *args, **kwargs)
@@ -546,7 +569,14 @@ def test_unknown_filesystem_identity_fails_closed(layout, monkeypatch, zero_iden
             return SimpleNamespace(st_mode=info.st_mode, st_dev=0, st_ino=0)
         return info
 
+    def zero_identity_lstat(path, *args, **kwargs):
+        info = original_lstat(path, *args, **kwargs)
+        if path == failing_path:
+            return SimpleNamespace(st_mode=info.st_mode, st_dev=0, st_ino=0)
+        return info
+
     monkeypatch.setattr(Path, "stat", zero_identity_stat)
+    monkeypatch.setattr(Path, "lstat", zero_identity_lstat)
     if zero_identity_at == "root":
         with pytest.raises(ValueError, match="workspace root"):
             _resolve(workspace)

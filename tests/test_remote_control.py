@@ -34,3 +34,9 @@ class TestResolveRemoteControlTag:
         monkeypatch.setattr(util, "get_jupyter_root_dir", lambda: "/home/user/project")
         assert resolve_remote_control_tag("claude-jupyter") == "claude-jupyter-special-tag"
         assert resolve_remote_control_tag("agy-jupyter") == "agy-jupyter-special-tag"
+
+    def test_disabled_by_env_var(self, monkeypatch):
+        from notebook_intelligence.agy import agy_launch_args
+        monkeypatch.setenv("NBI_DISABLE_REMOTE_CONTROL", "1")
+        args = agy_launch_args("/fake/path/to/agy", {"remote_control": True})
+        assert "--remote-control" not in args

@@ -464,6 +464,10 @@ msgstr ""
 msgid "Agy mode"
 msgstr ""
 
+#: src/chat-sidebar.tsx
+msgid "Agy mode - Open Remote Control in browser (%1)"
+msgstr ""
+
 #: src/components/settings-panel.tsx
 msgid "Agy runs every tool without asking for approval, including shell commands, file edits and the Jupyter tools. Notebooks and files it reads can try to steer what it runs. The sandbox restricts its terminal commands."
 msgstr ""
@@ -852,6 +856,10 @@ msgstr ""
 
 #: src/chat-sidebar.tsx src/components/readiness-card.tsx
 msgid "Claude mode"
+msgstr ""
+
+#: src/chat-sidebar.tsx
+msgid "Claude mode - Open Remote Control in browser (%1)"
 msgstr ""
 
 #: src/components/permission-mode-select.tsx
@@ -2138,8 +2146,28 @@ msgstr ""
 msgid "Oops! There was a problem handling this request. Please try again. Check the server logs for details."
 msgstr ""
 
+#: src/index.ts
+msgid "Open Agent Remote Control"
+msgstr ""
+
+#: src/chat-sidebar.tsx
+msgid "Open Antigravity Remote Control"
+msgstr ""
+
+#: src/chat-sidebar.tsx
+msgid "Open Antigravity Remote Control in browser (%1)"
+msgstr ""
+
 #: src/chatbook-toolbar.ts
 msgid "Open Chatbook settings"
+msgstr ""
+
+#: src/chat-sidebar.tsx
+msgid "Open Claude Remote Control"
+msgstr ""
+
+#: src/chat-sidebar.tsx
+msgid "Open Claude Remote Control in browser (%1)"
 msgstr ""
 
 #: src/index.ts

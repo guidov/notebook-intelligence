@@ -493,6 +493,26 @@ export class NBIConfig {
     return this.activeAgentMode !== null;
   }
 
+  get isRemoteControlEnabled(): boolean {
+    return this.capabilities.remote_control_enabled !== false;
+  }
+
+  get remoteControlUrl(): string | null {
+    if (!this.isRemoteControlEnabled) {
+      return null;
+    }
+    if (typeof this.capabilities.remote_control_url === 'string') {
+      return this.capabilities.remote_control_url;
+    }
+    if (this.isInClaudeCodeMode) {
+      return 'https://claude.ai/code';
+    }
+    if (this.isInAgyMode) {
+      return 'https://antigravity.google.com';
+    }
+    return null;
+  }
+
   get agySettings(): IAgySettings {
     return this.capabilities.agy_settings ?? {};
   }

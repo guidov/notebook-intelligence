@@ -53,6 +53,7 @@ export const VscLink = asIcon(Vsc.VscLink);
 export const VscNewFile = asIcon(Vsc.VscNewFile);
 export const VscNotebook = asIcon(Vsc.VscNotebook);
 export const VscPassFilled = asIcon(Vsc.VscPassFilled);
+export const VscRadioTower = asIcon(Vsc.VscRadioTower);
 export const VscRefresh = asIcon(Vsc.VscRefresh);
 export const VscSend = asIcon(Vsc.VscSend);
 export const VscSettingsGear = asIcon(Vsc.VscSettingsGear);

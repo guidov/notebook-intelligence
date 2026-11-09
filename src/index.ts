@@ -2489,6 +2489,22 @@ const plugin: JupyterFrontEndPlugin<INotebookIntelligence> = {
       }
     });
 
+    app.commands.addCommand(CommandIDs.openRemoteControl, {
+      label: trans.__('Open Agent Remote Control'),
+      isVisible: () => NBIAPI.config.remoteControlUrl !== null,
+      execute: () => {
+        const url = NBIAPI.config.remoteControlUrl;
+        if (url) {
+          window.open(url, '_blank', 'noopener,noreferrer');
+        }
+      }
+    });
+
+    palette.addItem({
+      command: CommandIDs.openRemoteControl,
+      category: 'Notebook Intelligence'
+    });
+
     palette.addItem({
       command: CommandIDs.openConfigurationDialog,
       category: 'Notebook Intelligence'

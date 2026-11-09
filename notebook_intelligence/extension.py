@@ -938,6 +938,7 @@ class GetCapabilitiesHandler(APIHandler):
             # The single agent mode handling chat ("claude" / "acp" / None);
             # Claude mode and ACP mode are mutually exclusive (#378).
             "active_agent_mode": ai_service_manager.active_agent_mode,
+            "remote_control_enabled": os.environ.get("NBI_DISABLE_REMOTE_CONTROL") != "1",
             "spinner_verbs": _read_claude_spinner_verbs(),
             "claude_models": ai_service_manager.claude_models,
             # Drive launcher-tile visibility (issues #183, #260). Each flag

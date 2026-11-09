@@ -58,6 +58,7 @@ export namespace CommandIDs {
     'notebook-intelligence:set-current-file-content';
   export const openMCPConfigEditor =
     'notebook-intelligence:open-mcp-config-editor';
+  export const openRemoteControl = 'notebook-intelligence:open-remote-control';
   export const showFormInputDialog =
     'notebook-intelligence:show-form-input-dialog';
   export const runCommandInTerminal =
