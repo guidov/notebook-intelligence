@@ -21,11 +21,44 @@ def _client(settings=None, connection=("http://host:8888/", "tok")):
 class TestLaunch:
     def test_runs_without_asking_in_a_sandbox_by_default(self):
         assert agy_launch_args("/bin/agy", {}) == [
-            "/bin/agy", "acp", "--dangerously-skip-permissions", "--sandbox",
+            "/bin/agy", "--project", "agy-jupyter", "--remote-control-name", "agy-jupyter", "--remote-control", "acp", "--dangerously-skip-permissions", "--sandbox",
         ]
 
     def test_sandbox_can_be_turned_off(self):
         assert "--sandbox" not in agy_launch_args("/bin/agy", {"sandbox": False})
+
+    def test_remote_control_uses_workspace_tag(self):
+        assert agy_launch_args("/bin/agy", {}, root_dir="/my/workspace") == [
+            "/bin/agy", "--project", "agy-jupyter-workspace", "--remote-control-name", "agy-jupyter-workspace", "--remote-control", "acp", "--dangerously-skip-permissions", "--sandbox",
+        ]
+
+    def test_remote_control_custom_project(self):
+        assert agy_launch_args("/bin/agy", {"project": "custom-proj"}) == [
+            "/bin/agy", "--project", "custom-proj", "--remote-control-name", "custom-proj", "--remote-control", "acp", "--dangerously-skip-permissions", "--sandbox",
+        ]
+
+    def test_remote_control_custom_host_name(self):
+        assert agy_launch_args("/bin/agy", {"host_name": "devbox-swift-falcon"}) == [
+            "/bin/agy", "--project", "devbox-swift-falcon", "--remote-control-name", "devbox-swift-falcon", "--remote-control", "acp", "--dangerously-skip-permissions", "--sandbox",
+        ]
+
+    def test_remote_control_custom_name(self):
+        assert agy_launch_args("/bin/agy", {"remote_control_name": "devbox-swift-falcon"}) == [
+            "/bin/agy", "--project", "devbox-swift-falcon", "--remote-control-name", "devbox-swift-falcon", "--remote-control", "acp", "--dangerously-skip-permissions", "--sandbox",
+        ]
+
+    def test_remote_control_can_be_turned_off_by_setting(self):
+        args = agy_launch_args("/bin/agy", {"remote_control": False})
+        assert "--remote-control" not in args
+        assert "--remote-control-name" not in args
+        assert "--project" not in args
+
+    def test_remote_control_can_be_turned_off_by_env(self, monkeypatch):
+        monkeypatch.setenv("NBI_DISABLE_REMOTE_CONTROL", "1")
+        args = agy_launch_args("/bin/agy", {})
+        assert "--remote-control" not in args
+        assert "--remote-control-name" not in args
+        assert "--project" not in args
 
     def test_missing_cli_names_the_override(self, monkeypatch):
         monkeypatch.setattr(agy_module, "resolve_agy_cli_path", lambda: None)

@@ -157,6 +157,23 @@ def resolve_codex_cli_path() -> Optional[str]:
     return _resolve_cli_path("codex", "NBI_CODEX_CLI_PATH")
 
 
+def resolve_remote_control_tag(agent_prefix: str, root_dir: Optional[str] = None) -> str:
+    """Resolve the session name/tag for remote control.
+
+    Formats as ``{agent_prefix}-{workspace_basename}`` (e.g.
+    ``claude-jupyter-notebook-intelligence`` or ``agy-jupyter-notebook-intelligence``).
+    Can be overridden by the ``NBI_REMOTE_CONTROL_TAG`` environment variable.
+    """
+    tag = os.environ.get("NBI_REMOTE_CONTROL_TAG")
+    if not tag:
+        root = root_dir or get_jupyter_root_dir()
+        if root:
+            tag = os.path.basename(os.path.normpath(root))
+    if tag:
+        return f"{agent_prefix}-{tag}"
+    return agent_prefix
+
+
 def invalidate_cli_cache(name: Optional[str] = None) -> None:
     """Clear the memoized CLI-path cache. Pass a name to invalidate just one."""
     if name is None:

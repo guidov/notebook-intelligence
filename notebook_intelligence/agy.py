@@ -32,7 +32,7 @@ from notebook_intelligence.claude import (
     set_current_request,
     set_current_response,
 )
-from notebook_intelligence.util import get_jupyter_root_dir, resolve_agy_cli_path
+from notebook_intelligence.util import get_jupyter_root_dir, resolve_agy_cli_path, resolve_remote_control_tag
 
 log = logging.getLogger(__name__)
 
@@ -85,8 +85,17 @@ def describe_choices(config_options: list) -> list[dict]:
     return choices
 
 
-def agy_launch_args(cli_path: str, settings: dict) -> list[str]:
-    args = [cli_path, "acp", "--dangerously-skip-permissions"]
+def agy_launch_args(cli_path: str, settings: dict, root_dir: Optional[str] = None) -> list[str]:
+    args = [cli_path]
+    if settings.get("remote_control", True) and os.environ.get("NBI_DISABLE_REMOTE_CONTROL") != "1":
+        name = (
+            settings.get("remote_control_name")
+            or settings.get("host_name")
+            or settings.get("project")
+            or resolve_remote_control_tag("agy-jupyter", root_dir)
+        )
+        args.extend(["--project", name, "--remote-control-name", name, "--remote-control"])
+    args.extend(["acp", "--dangerously-skip-permissions"])
     if settings.get("sandbox", True):
         args.append("--sandbox")
     return args
@@ -113,7 +122,10 @@ class AgyClient(AcpAgentClient):
         cli_path = resolve_agy_cli_path()
         if not cli_path:
             raise RuntimeError("The agy CLI was not found. Install it or set NBI_AGY_CLI_PATH.")
-        return agy_launch_args(cli_path, self.acp_settings)
+        settings = self.acp_settings
+        if not self._apply_settings:
+            settings = {**settings, "remote_control": False}
+        return agy_launch_args(cli_path, settings, workdir)
 
     def _adapter_cwd(self) -> str:
         return get_jupyter_root_dir()

@@ -31,7 +31,7 @@ import base64
 import logging
 from claude_agent_sdk import AssistantMessage, PermissionResultAllow, PermissionResultDeny, ResultMessage, SdkMcpTool, TextBlock, ToolResultBlock, ToolUseBlock, UserMessage, create_sdk_mcp_server, ClaudeAgentOptions, ClaudeSDKClient, tool
 
-from notebook_intelligence.util import ThreadSafeWebSocketConnector, _emit, get_jupyter_root_dir, import_litellm, resolve_claude_cli_path, safe_jupyter_path, terminate_process_tree
+from notebook_intelligence.util import ThreadSafeWebSocketConnector, _emit, get_jupyter_root_dir, import_litellm, resolve_claude_cli_path, resolve_remote_control_tag, safe_jupyter_path, terminate_process_tree
 from notebook_intelligence.inline_completion import (
     extract_inline_completion,
     inline_completion_system_prompt,
@@ -3246,6 +3246,11 @@ class ClaudeCodeChatParticipant(BaseChatParticipant):
 
         continue_conversation = claude_settings.get('continue_conversation', False)
 
+        extra_args = dict(claude_settings.get('extra_args') or {})
+        if claude_settings.get('remote_control', True) and os.environ.get("NBI_DISABLE_REMOTE_CONTROL") != "1":
+            remote_name = claude_settings.get('remote_control_name') or resolve_remote_control_tag("claude-jupyter", get_jupyter_root_dir())
+            extra_args.setdefault("remote-control", remote_name)
+
         client_options = ClaudeAgentOptions(
             system_prompt=self._create_system_prompt(jupyter_ui_tools_enabled),
             cwd=get_jupyter_root_dir(),
@@ -3258,7 +3263,8 @@ class ClaudeCodeChatParticipant(BaseChatParticipant):
             max_buffer_size=CLAUDE_CODE_MAX_BUFFER_SIZE,
             continue_conversation=continue_conversation,
             effort=resolve_effort(claude_settings),
-            cli_path=resolve_claude_cli_path()
+            cli_path=resolve_claude_cli_path(),
+            extra_args=extra_args,
         )
         return client_options
 

@@ -1633,3 +1633,20 @@ class TestClientOptionsEffort:
     def test_the_figure_tool_is_pre_approved_because_it_asks_the_user_itself(self, monkeypatch):
         options = self._options(monkeypatch, {"chat_model": "", "tools": [claude_module.ClaudeToolType.JupyterUITools]})
         assert "mcp__nbi__view-cell-figures" in options.allowed_tools
+
+    def test_remote_control_is_enabled_by_default(self, monkeypatch):
+        options = self._options(monkeypatch, {"chat_model": "", "tools": []})
+        assert options.extra_args.get("remote-control") == "claude-jupyter-tmp"
+
+    def test_remote_control_custom_name(self, monkeypatch):
+        options = self._options(monkeypatch, {"chat_model": "", "tools": [], "remote_control_name": "custom-name"})
+        assert options.extra_args.get("remote-control") == "custom-name"
+
+    def test_remote_control_can_be_disabled_by_setting(self, monkeypatch):
+        options = self._options(monkeypatch, {"chat_model": "", "tools": [], "remote_control": False})
+        assert "remote-control" not in options.extra_args
+
+    def test_remote_control_can_be_disabled_by_env(self, monkeypatch):
+        monkeypatch.setenv("NBI_DISABLE_REMOTE_CONTROL", "1")
+        options = self._options(monkeypatch, {"chat_model": "", "tools": []})
+        assert "remote-control" not in options.extra_args
