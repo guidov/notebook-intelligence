@@ -11,7 +11,7 @@ forwards=(-L "${LOCAL_JUPYTER}:127.0.0.1:8888")   # JupyterLab; NBI chat, voice 
 
 if [[ "${EXTRAS:-0}" == "1" ]]; then
   forwards+=(
-    -L 8880:127.0.0.1:8880   # Kokoro TTS
+    -L 8880:127.0.0.1:8880   # TTS bridge (BlueTTS)
     -L 8910:127.0.0.1:8910   # whisper-server STT (what NBI uses)
     -L 2022:127.0.0.1:2022   # voice bridge (voicemode CLI STT)
   )

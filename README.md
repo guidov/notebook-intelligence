@@ -256,7 +256,7 @@ When JupyterLab is set to another language through a language pack, turn on **NB
 
 ### Local voice
 
-The chat footer can dictate into the prompt, read replies aloud and hold a hands-free conversation, using a local whisper.cpp server and Kokoro TTS. Audio stays on your machine, whichever model you chat with. See [Local voice](docs/voice.md).
+The chat footer can dictate into the prompt, read replies aloud and hold a hands-free conversation, using a local whisper.cpp server and BlueTTS. Audio stays on your machine, whichever model you chat with. See [Local voice](docs/voice.md).
 
 ## Configuration
 

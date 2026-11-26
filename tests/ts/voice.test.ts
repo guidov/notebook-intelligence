@@ -272,13 +272,13 @@ describe('SpeechQueue', () => {
   it('reports a failure and stops', async () => {
     const onError = jest.fn();
     const queue = new SpeechQueue(
-      () => Promise.reject(new Error('no kokoro')),
+      () => Promise.reject(new Error('no tts server')),
       jest.fn(),
       onError
     );
     queue.enqueue('one');
     await queue.drained();
-    expect(onError).toHaveBeenCalledWith(new Error('no kokoro'));
+    expect(onError).toHaveBeenCalledWith(new Error('no tts server'));
     expect(queue.speaking).toBe(false);
   });
 });
@@ -346,10 +346,10 @@ describe('SpeechPlayer', () => {
     jest.spyOn(ServerConnection, 'makeRequest').mockResolvedValue({
       ok: false,
       status: 502,
-      text: async () => JSON.stringify({ message: 'Kokoro answered 500' })
+      text: async () => JSON.stringify({ message: 'TTS server answered 500' })
     } as Response);
     await expect(new SpeechPlayer().speak('Hello.')).rejects.toThrow(
-      'Kokoro answered 500'
+      'TTS server answered 500'
     );
   });
 
@@ -367,11 +367,11 @@ describe('SpeechPlayer', () => {
         return {
           ok: false,
           status: 502,
-          json: async () => ({ message: 'Kokoro answered 500' })
+          json: async () => ({ message: 'TTS server answered 500' })
         } as Response;
       });
     await expect(new SpeechPlayer().speak('Hello.')).rejects.toThrow(
-      'Kokoro answered 500'
+      'TTS server answered 500'
     );
   });
 });

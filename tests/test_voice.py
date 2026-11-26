@@ -29,7 +29,7 @@ then push.
 VOICEMODE_ENV = '''
 # comment
 VOICEMODE_TTS_BASE_URLS=http://127.0.0.1:8880/v1
-VOICEMODE_VOICES=af_sky,af_bella
+VOICEMODE_VOICES=noa,maya
 VOICEMODE_TTS_SPEED=1.2
 VOICEMODE_PRONOUNCE="
 TTS \\bJSON\\b jason # JSON as jason
@@ -56,7 +56,7 @@ class TestLoadSettings:
         assert settings.whisper_url == "http://127.0.0.1:8910/inference"
         assert settings.whisper_timeout == 30.0
         assert settings.tts_base_url == "http://127.0.0.1:8880/v1"
-        assert settings.voice == "af_sky"
+        assert settings.voice == "noa"
         assert settings.speed == 1.2
 
     def test_sends_whisper_the_fields_dictate_sends(self, config_files):
@@ -79,7 +79,7 @@ class TestLoadSettings:
             voice.load_settings()
 
     def test_missing_tts_url_is_an_error(self, config_files):
-        config_files[1].write_text("VOICEMODE_VOICES=af_sky\n")
+        config_files[1].write_text("VOICEMODE_VOICES=noa\n")
         with pytest.raises(voice.VoiceError, match="VOICEMODE_TTS_BASE_URLS"):
             voice.load_settings()
 
@@ -145,7 +145,7 @@ class TestCleanTranscript:
 
 def _settings():
     return voice.VoiceSettings(
-        whisper_url="http://w/inference", tts_base_url="http://t/v1", voice="af_sky"
+        whisper_url="http://w/inference", tts_base_url="http://t/v1", voice="noa"
     )
 
 
@@ -236,11 +236,11 @@ class TestVoiceHandlers(AsyncHTTPTestCase):
         assert mock.await_args.args[1] == "Hello."
 
     def test_synthesize_failure_is_a_bad_gateway_with_the_reason(self):
-        failure = AsyncMock(side_effect=voice.VoiceError("Kokoro answered 500"))
+        failure = AsyncMock(side_effect=voice.VoiceError("TTS server answered 500"))
         with patch.object(voice, "synthesize", failure):
             response = self._post("synthesize", json.dumps({"text": "Hello."}))
         assert response.code == 502
-        assert json.loads(response.body)["message"] == "Kokoro answered 500"
+        assert json.loads(response.body)["message"] == "TTS server answered 500"
 
     def test_synthesize_rejects_oversized_text(self):
         with patch.object(voice, "MAX_SPEECH_CHARS", 3):
@@ -312,7 +312,7 @@ def test_status_reports_each_service_that_is_down():
     settings = voice.VoiceSettings(
         whisper_url="http://127.0.0.1:8910/inference",
         tts_base_url="http://127.0.0.1:8880/v1",
-        voice="af_sky",
+        voice="noa",
     )
     with patch.object(voice, "_responds", responds):
         status = asyncio.run(voice.voice_status(settings))

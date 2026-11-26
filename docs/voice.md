@@ -29,11 +29,11 @@ Between steps you can ask a question or ask for a change, and it stays on that s
 | Path      | Service                                                                                                                          |
 | --------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | Listening | The browser captures 16 kHz audio and NBI posts it to the `whisper-server` in `dictate.toml`, with the fields `dictate.py` sends |
-| Speech    | The Kokoro bridge in `voicemode.env` synthesizes WAV, and the browser plays it                                                   |
+| Speech    | The TTS bridge in `voicemode.env` (BlueTTS on CPU) synthesizes WAV, and the browser plays it                                     |
 
 NBI goes to `whisper-server` directly rather than through the bridge on `:2022`, because the bridge drops `prompt`, the vocabulary hint in `dictate.toml`.
 
-Speech plays in the browser, so it comes out of the speakers of whichever machine you are using, however far away the Jupyter server is. The server cleans a reply into sentences and synthesizes each one; the browser fetches the next while the current one plays. Whisper and Kokoro only need to be reachable from the Jupyter server, so they can run in the cloud next to it. The voice, speed and pronunciation rules come from `VOICEMODE_VOICES`, `VOICEMODE_TTS_SPEED` and `VOICEMODE_PRONOUNCE`.
+Speech plays in the browser, so it comes out of the speakers of whichever machine you are using, however far away the Jupyter server is. The server cleans a reply into sentences and synthesizes each one; the browser fetches the next while the current one plays. Whisper and BlueTTS only need to be reachable from the Jupyter server, so they can run in the cloud next to it. The voice, speed and pronunciation rules come from `VOICEMODE_VOICES`, `VOICEMODE_TTS_SPEED` and `VOICEMODE_PRONOUNCE`.
 
 | Setting                    | Default                               |
 | -------------------------- | ------------------------------------- |

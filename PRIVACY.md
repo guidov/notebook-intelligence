@@ -40,7 +40,7 @@ Hosts NBI may contact, depending on which features are enabled:
 | Your configured Base URL                        | OpenAI-compatible, LiteLLM-compatible, or Claude when pointed at a self-hosted endpoint                          |
 | `localhost:11434` (or your Ollama host)         | Ollama local model serving                                                                                       |
 | `registry.npmjs.org` and configured npm mirrors | MCP servers configured to launch via `npx -y`                                                                    |
-| Your whisper-server and Kokoro URLs             | Local voice; read from `dictate.toml` and `voicemode.env`, local unless you point them elsewhere                 |
+| Your whisper-server and TTS URLs                | Local voice; read from `dictate.toml` and `voicemode.env`, local unless you point them elsewhere                 |
 
 For the configurable destinations above (Base URLs, Ollama host, MCP `npx` packages), the destination is whatever you or your admin set. NBI itself starts no other network activity. ACP uses a preinstalled adapter; NBI does not fetch it from npm at startup. In ACP mode the agent subprocess makes its own calls, which NBI neither proxies nor enumerates: the destinations there are the agent's to document, and blocking egress at the network layer is the only way to bound them from outside.
 

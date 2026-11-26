@@ -6,7 +6,7 @@ Speech-to-text posts to the whisper-server named in dictate.toml, with the same
 form fields dictate.py sends. It skips the voice bridge on :2022 because the
 bridge drops ``prompt``, the vocabulary hint dictation accuracy depends on.
 
-Text-to-speech asks the Kokoro bridge for WAV. The server only cleans a reply
+Text-to-speech asks the TTS server in voicemode.env (BlueTTS, behind the bridge) for WAV. The server only cleans a reply
 into sentences and synthesizes each one; the browser plays them, so speech comes
 out wherever the user is, however far the Jupyter server is.
 """
@@ -269,7 +269,7 @@ async def synthesize(settings: VoiceSettings, text: str) -> bytes:
         raise_error=False,
     )
     if response.code != 200:
-        raise VoiceError(f"Kokoro at {url} answered {response.code}")
+        raise VoiceError(f"TTS server at {url} answered {response.code}")
     return response.body
 
 
@@ -292,7 +292,7 @@ async def voice_status(settings: VoiceSettings) -> dict:
         name
         for name, ok in (
             (f"whisper-server at {settings.whisper_url}", stt),
-            (f"Kokoro at {settings.tts_base_url}", tts),
+            (f"TTS server at {settings.tts_base_url}", tts),
         )
         if not ok
     ]

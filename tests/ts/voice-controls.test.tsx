@@ -72,12 +72,12 @@ describe('VoiceControls when voice is unavailable', () => {
         stt: false,
         tts: false,
         voice: '',
-        unavailable: ['Kokoro at http://127.0.0.1:8880/v1']
+        unavailable: ['TTS server at http://127.0.0.1:8880/v1']
       })
     );
     renderControls();
     expect(
-      await screen.findByRole('button', { name: /Kokoro at/ })
+      await screen.findByRole('button', { name: /TTS server at/ })
     ).toBeTruthy();
   });
 
@@ -147,7 +147,7 @@ describe('VoiceControls speech during a turn', () => {
             JSON.stringify({
               stt: true,
               tts: true,
-              voice: 'af_sky',
+              voice: 'noa',
               unavailable: []
             })
         }) as Response;
@@ -237,7 +237,7 @@ describe('VoiceControls speech during a turn', () => {
             JSON.stringify({
               stt: true,
               tts: true,
-              voice: 'af_sky',
+              voice: 'noa',
               unavailable: []
             })
         }) as Response;
@@ -306,7 +306,7 @@ describe('VoiceControls hands-free walkthrough', () => {
         }
         const body = path.includes('voice/transcribe')
           ? { text: transcript }
-          : { stt: true, tts: true, voice: 'af_sky', unavailable: [] };
+          : { stt: true, tts: true, voice: 'noa', unavailable: [] };
         return {
           ok: true,
           status: 200,
