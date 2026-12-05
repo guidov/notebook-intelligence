@@ -207,15 +207,19 @@ def latex_to_spoken(text: str) -> str:
         s = re.sub(pattern, repl, s)
     s = s.replace("_", " sub ").replace("^", " to the power of ")
     # "f(x)" is "f of x", but a(b + c) is a product: "of" only after f, g, h, a
-    # Greek letter, a letter whose bracket holds a list, or a named function.
-    # Mirrors speakFunctionApplication in lib/latexToSpeech.ts.
+    # Greek letter, a letter (accented or not) whose bracket holds a single
+    # variable or a list, or a named function. "ay" is the letter a, already
+    # rewritten above. Mirrors speakFunctionApplication in lib/latexToSpeech.ts.
     greek = "alpha|beta|gamma|delta|epsilon|zeta|eta|theta|iota|kappa|lambda|mu|nu|xi|pi|rho|sigma|tau|upsilon|phi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Upsilon|Phi|Psi|Omega"
     primed = r"(?: (?:double |triple )?prime)?"
+    decoration = r"(?: (?:bar|hat|tilde|double dot|dot|(?:double |triple )?prime))*"
+    one_variable = rf"(?=\s*(?:ay|[A-Za-z]|{greek}){decoration}(?: sub [A-Za-z0-9]+)?\s*\))"
     s = re.sub(rf"\b([fghFGH]|{greek})({primed})\s*\(", r"\1\2 of (", s)
     holds_list = r"(?=(?:[^()]|\([^()]*\))*,)"
     s = re.sub(r"\|((?:[^|()]|\([^()]*\))+)\|", r" the absolute value of (\1) ", s)
-    s = re.sub(rf"\b(sub [A-Za-z0-9]+)\s*\({holds_list}", r"\1 of (", s)
-    s = re.sub(rf"(?<!sub )\b([A-Za-z])({primed})\s*\({holds_list}", r"the function \1\2 of (", s)
+    s = re.sub(rf"\b(sub [A-Za-z0-9]+)\s*\((?:{holds_list}|{one_variable})", r"\1 of (", s)
+    s = re.sub(rf"(?<!sub )\b(ay|[A-Za-z])({decoration})\s*\({one_variable}", r"\1\2 of (", s)
+    s = re.sub(rf"(?<!sub )\b([A-Za-z])({decoration})\s*\({holds_list}", r"the function \1\2 of (", s)
     s = re.sub(rf"\b((?=[A-Za-z]*[A-Z])[A-Za-z]{{2,}}|[A-Za-z]{{2,}}(?=\({holds_list}))\(", r"\1 of (", s)
     s = re.sub(r"\b(sine|cosine|tangent|secant|cosecant|cotangent|log|ln|exp)\s*\(", r"\1 of (", s)
     return re.sub(r"\s+", " ", s).strip()

@@ -137,7 +137,23 @@
     },
     {
       "latex": "x(t)",
-      "spoken": "x(t)"
+      "spoken": "x of (t)"
+    },
+    {
+      "latex": "k(T)",
+      "spoken": "k of (T)"
+    },
+    {
+      "latex": "c_p(T)",
+      "spoken": "c sub p of (T)"
+    },
+    {
+      "latex": "r(\\theta)",
+      "spoken": "r of ( theta )"
+    },
+    {
+      "latex": "\\bar{u}(x, y, t)",
+      "spoken": "the function u bar of (x, y, t)"
     },
     {
       "latex": "\\text{BS}_z(F, y)",
@@ -309,49 +325,55 @@
       "latex": "\\frac{a}{b}",
       "typescript": "a over b",
       "python": "ay over b",
-      "note": "Deliberate, not drift. The agent rewrites a standalone `a` as \"ay\" so a TTS engine says the letter rather than the article \"uh\". That is right for a speech engine and wrong for an aria-label, where a screen reader would read \"ay\" literally, so the TypeScript side keeps \"a\"."
+      "note": "Deliberate, not drift. The agent rewrites a standalone `a` as \"ay\" so a TTS engine says the letter rather than the article \"uh\". That is right for a speech engine and wrong for an aria-label, where a screen reader would read \"ay\" literally, so latexToAriaLabel keeps \"a\". latexToSpeech's voice option writes \"ay\" as the agent does."
     },
     {
       "latex": "a \\times b",
       "typescript": "a times b",
       "python": "ay times b",
-      "note": "Deliberate, not drift. The agent rewrites a standalone `a` as \"ay\" so a TTS engine says the letter rather than the article \"uh\". That is right for a speech engine and wrong for an aria-label, where a screen reader would read \"ay\" literally, so the TypeScript side keeps \"a\"."
+      "note": "Deliberate, not drift. The agent rewrites a standalone `a` as \"ay\" so a TTS engine says the letter rather than the article \"uh\". That is right for a speech engine and wrong for an aria-label, where a screen reader would read \"ay\" literally, so latexToAriaLabel keeps \"a\". latexToSpeech's voice option writes \"ay\" as the agent does."
     },
     {
       "latex": "a \\leq b",
       "typescript": "a less than or equal to b",
       "python": "ay less than or equal to b",
-      "note": "Deliberate, not drift. The agent rewrites a standalone `a` as \"ay\" so a TTS engine says the letter rather than the article \"uh\". That is right for a speech engine and wrong for an aria-label, where a screen reader would read \"ay\" literally, so the TypeScript side keeps \"a\"."
+      "note": "Deliberate, not drift. The agent rewrites a standalone `a` as \"ay\" so a TTS engine says the letter rather than the article \"uh\". That is right for a speech engine and wrong for an aria-label, where a screen reader would read \"ay\" literally, so latexToAriaLabel keeps \"a\". latexToSpeech's voice option writes \"ay\" as the agent does."
     },
     {
       "latex": "a \\geq b",
       "typescript": "a greater than or equal to b",
       "python": "ay greater than or equal to b",
-      "note": "Deliberate, not drift. The agent rewrites a standalone `a` as \"ay\" so a TTS engine says the letter rather than the article \"uh\". That is right for a speech engine and wrong for an aria-label, where a screen reader would read \"ay\" literally, so the TypeScript side keeps \"a\"."
+      "note": "Deliberate, not drift. The agent rewrites a standalone `a` as \"ay\" so a TTS engine says the letter rather than the article \"uh\". That is right for a speech engine and wrong for an aria-label, where a screen reader would read \"ay\" literally, so latexToAriaLabel keeps \"a\". latexToSpeech's voice option writes \"ay\" as the agent does."
     },
     {
       "latex": "a = b",
       "typescript": "a = b",
       "python": "ay equals b",
-      "note": "Deliberate. latexToSpeech spells operators out only under spokenOperators, which the audiobook path sets; aria-labels keep the symbol because a screen reader announces it itself."
+      "note": "Deliberate. latexToSpeech spells operators out only under its voice option, which read-aloud and the audiobook set; aria-labels keep the symbol because a screen reader announces it itself."
     },
     {
       "latex": "a + b",
       "typescript": "a + b",
       "python": "ay plus b",
-      "note": "Deliberate. latexToSpeech spells operators out only under spokenOperators, which the audiobook path sets; aria-labels keep the symbol because a screen reader announces it itself."
+      "note": "Deliberate. latexToSpeech spells operators out only under its voice option, which read-aloud and the audiobook set; aria-labels keep the symbol because a screen reader announces it itself."
     },
     {
       "latex": "Al_2O_3",
       "typescript": "A L 2 O 3",
       "python": "ay L 2 O 3",
-      "note": "The same deliberate split as the standalone `a`: the agent writes the letter A as \"ay\" so a TTS engine says the letter; the TypeScript side keeps \"A\", which also serves aria-labels."
+      "note": "The same deliberate split as the standalone `a`: the agent writes the letter A as \"ay\" so a TTS engine says the letter; latexToAriaLabel keeps \"A\"; latexToSpeech's voice option writes \"ay\" as the agent does."
     },
     {
       "latex": "a_i \\cdot a^2",
       "typescript": "a sub i times a squared",
       "python": "ay sub i times ay squared",
-      "note": "Deliberate, and the same split as the standalone `a`: the agent writes the letter a as \"ay\" so a TTS engine says the letter rather than the article, including before a subscript or a power. A screen reader reading an aria-label would say \"ay\" literally, so the TypeScript side keeps \"a\"."
+      "note": "Deliberate, and the same split as the standalone `a`: the agent writes the letter a as \"ay\" so a TTS engine says the letter rather than the article, including before a subscript or a power. A screen reader reading an aria-label would say \"ay\" literally, so latexToAriaLabel keeps \"a\". latexToSpeech's voice option writes \"ay\" as the agent does."
+    },
+    {
+      "latex": "A(p)",
+      "typescript": "A of (p)",
+      "python": "ay of (p)",
+      "note": "The same deliberate split as the standalone `a`, around a bracket of one variable, which both sides read as a function: Charney & Eliassen's A(p) is \"A of p\", not \"A p\"."
     }
   ]
 }
